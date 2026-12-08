@@ -271,17 +271,22 @@ export type HistoriaListado = {
 };
 
 /** Vista `pacientes_facetas`: cuántos pacientes hay por valor de cada filtro. */
+export type PortadaOrigen = "enlace" | "archivo" | "subida";
 export type HerramientaEstado = "sin_empezar" | "en_curso" | "finalizado";
 
 export type Herramienta = {
   id: string;
   titulo: string;
   autores: string[];
+  temas: string[];
   tipo: string | null;
   ubicacion: string | null;
   estado: HerramientaEstado | null;
   contenido: string;
   busqueda: string;
+  portada_ruta: string | null;
+  portada_origen: PortadaOrigen | null;
+  portada_archivo_id: string | null;
   creada_por: string | null;
   created_at: string;
   updated_at: string;
@@ -310,7 +315,8 @@ export type HerramientaExtracto = {
 };
 
 export type HerramientaListado = Pick<
-  Herramienta, "id" | "titulo" | "autores" | "tipo" | "ubicacion" | "estado" | "busqueda" | "created_at" | "updated_at"
+  Herramienta,
+  "id" | "titulo" | "autores" | "temas" | "tipo" | "ubicacion" | "estado" | "busqueda" | "portada_ruta" | "portada_origen" | "created_at" | "updated_at"
 > & { archivos_total: number; extractos_total: number; tiene_contenido: boolean };
 
 export type PacienteFaceta = { faceta: string; valor: string | null; total: number };
@@ -343,7 +349,8 @@ export type Database = {
       historia_cambios: { Row: HistoriaCambio; Insert: never; Update: never; Relationships: [] };
       herramientas: Tabla<
         Herramienta,
-        "id" | "autores" | "tipo" | "ubicacion" | "estado" | "contenido" | "busqueda" | "creada_por" | "created_at" | "updated_at"
+        "id" | "autores" | "temas" | "tipo" | "ubicacion" | "estado" | "contenido" | "busqueda" | "creada_por" | "created_at" | "updated_at"
+        | "portada_ruta" | "portada_origen" | "portada_archivo_id"
       >;
       herramienta_archivos: Tabla<HerramientaArchivo, "id" | "tipo" | "tamano" | "subido_por" | "created_at">;
       herramienta_extractos: Tabla<HerramientaExtracto, "id" | "posicion" | "tipo" | "contenido" | "created_at" | "updated_at">;
@@ -355,6 +362,7 @@ export type Database = {
       sesiones_por_facturar: { Row: Sesion; Relationships: [] };
       historias_listado: { Row: HistoriaListado; Relationships: [] };
       herramientas_listado: { Row: HerramientaListado; Relationships: [] };
+      herramientas_temas: { Row: { tema: string; total: number }; Relationships: [] };
     };
     Functions: {
       registrar_sesion: {

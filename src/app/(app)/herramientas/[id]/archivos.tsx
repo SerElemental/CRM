@@ -6,6 +6,7 @@ import { Download, FileText, Loader2, Paperclip, Plus, X } from "lucide-react";
 import type { HerramientaArchivo } from "@/lib/database.types";
 import { ACEPTA_ARCHIVOS, MAX_ARCHIVO, claseArchivo, extension, tamanoLegible } from "@/lib/herramientas";
 import { createClient } from "@/lib/supabase/client";
+import { admiteMiniatura, subirMiniatura } from "@/lib/herramientas/miniatura";
 import { eliminarArchivo, registrarArchivo } from "../actions";
 import { Fila } from "./propiedades";
 
@@ -15,7 +16,11 @@ type Archivo = Pick<HerramientaArchivo, "id" | "nombre" | "tipo" | "tamano">;
  * «Files & media» de Notion: los archivos de la herramienta. Se suben directo
  * desde el navegador al depósito privado y se abren con un enlace que caduca.
  */
-export function Archivos({ herramientaId, archivos }: { herramientaId: string; archivos: Archivo[] }) {
+export function Archivos({ herramientaId, archivos, sinPortada }: {
+  herramientaId: string; archivos: Archivo[];
+  /** Si la herramienta aún no tiene portada (y no es un video): la saca del primer PDF o imagen. */
+  sinPortada: boolean;
+}) {
   const router = useRouter();
   const entrada = useRef<HTMLInputElement>(null);
   const [subiendo, setSubiendo] = useState<string | null>(null);
@@ -29,6 +34,7 @@ export function Archivos({ herramientaId, archivos }: { herramientaId: string; a
     const supabase = createClient();
     const archivosElegidos = Array.from(lista);
     const fallas: string[] = [];
+    let buscaPortada = sinPortada;
     for (const [i, archivo] of archivosElegidos.entries()) {
       setSubiendo(archivosElegidos.length > 1 ? `Subiendo ${i + 1} de ${archivosElegidos.length}…` : "Subiendo…");
       if (!claseArchivo(archivo.name)) { fallas.push(`«${archivo.name}»: ese tipo de archivo no se admite.`); continue; }
@@ -38,8 +44,15 @@ export function Archivos({ herramientaId, archivos }: { herramientaId: string; a
         contentType: archivo.type || undefined,
       });
       if (e1) { fallas.push(`«${archivo.name}» no se pudo subir.`); continue; }
+      // La primera vista previa que se pueda sacar queda como portada.
+      let portada: string | null = null;
+      if (buscaPortada && admiteMiniatura(archivo.name)) {
+        setSubiendo("Preparando la vista previa…");
+        portada = await subirMiniatura(supabase, herramientaId, archivo, archivo.name);
+        if (portada) buscaPortada = false;
+      }
       const r = await registrarArchivo(herramientaId, {
-        nombre: archivo.name, ruta, tipo: archivo.type || null, tamano: archivo.size,
+        nombre: archivo.name, ruta, tipo: archivo.type || null, tamano: archivo.size, portada,
       });
       if (r?.error) fallas.push(`«${archivo.name}»: ${r.error}`);
     }

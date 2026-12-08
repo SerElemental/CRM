@@ -9,6 +9,7 @@ import {
 } from "@/lib/herramientas";
 import { normalizarBusqueda } from "@/lib/pacientes-filtros";
 import { createClient } from "@/lib/supabase/server";
+import { cn } from "@/lib/utils";
 import { FiltrosHerramientas, type FiltrosHerramienta } from "./filtros-herramientas";
 import { NuevaHerramienta } from "./nueva-herramienta";
 
@@ -25,6 +26,7 @@ export default async function HerramientasPage({
   const sp = await searchParams;
   const filtros: FiltrosHerramienta = {
     q: uno(sp.q).trim().slice(0, 100),
+    tema: uno(sp.tema).trim().slice(0, 120),
     tipo: uno(sp.tipo).trim().slice(0, 60),
     estado: ESTADOS.includes(uno(sp.estado)) ? uno(sp.estado) : "",
   };
@@ -32,25 +34,37 @@ export default async function HerramientasPage({
   const supabase = await createClient();
   let consulta = supabase
     .from("herramientas_listado")
-    .select("id, titulo, autores, tipo, ubicacion, estado, archivos_total, extractos_total", { count: "exact" });
+    .select("id, titulo, autores, temas, tipo, ubicacion, estado, archivos_total, extractos_total, portada_ruta, portada_origen", { count: "exact" });
   if (filtros.q) {
     // Cada palabra por separado: «vídeo borja» encuentra «Cerebro Mental · Borja Vilaseca · Vídeo».
     const palabras = normalizarBusqueda(filtros.q).replace(/[\\%_,()]/g, " ").split(/\s+/).filter(Boolean).slice(0, 8);
     for (const p of palabras) consulta = consulta.ilike("busqueda", `%${p}%`);
   }
+  if (filtros.tema) consulta = consulta.contains("temas", [filtros.tema]);
   if (filtros.tipo) consulta = consulta.eq("tipo", filtros.tipo);
   if (filtros.estado === "sin_estado") consulta = consulta.is("estado", null);
   else if (filtros.estado) consulta = consulta.eq("estado", filtros.estado as HerramientaEstado);
 
-  const [resultado, total, tiposCrudos] = await Promise.all([
+  const [resultado, total, todas, temasConteo] = await Promise.all([
     consulta.order("titulo").range(0, 999),
     supabase.from("herramientas").select("id", { count: "exact", head: true }),
-    supabase.from("herramientas").select("tipo").not("tipo", "is", null).range(0, 999),
+    // Para el autocompletar del buscador (y la lista de tipos): todas, sin filtros.
+    supabase.from("herramientas").select("id, titulo, tipo, temas, autores").order("titulo").range(0, 999),
+    supabase.from("herramientas_temas").select("tema, total").order("tema").range(0, 999),
   ]);
 
   const herramientas = resultado.data ?? [];
-  const tipos = [...new Set((tiposCrudos.data ?? []).map((t) => t.tipo!))].sort((a, b) => a.localeCompare(b, "es"));
-  const filtrado = Boolean(filtros.q || filtros.tipo || filtros.estado);
+  // Portadas (vista previa del artículo o primera página del PDF): enlaces firmados de una hora, en una sola llamada.
+  const rutasPortada = herramientas.filter((h) => h.portada_ruta && !idYoutube(h.ubicacion)).map((h) => h.portada_ruta as string);
+  const portadas = new Map<string, string>();
+  if (rutasPortada.length) {
+    const { data } = await supabase.storage.from("herramientas").createSignedUrls(rutasPortada, 60 * 60);
+    for (const f of data ?? []) if (f.path && f.signedUrl) portadas.set(f.path, f.signedUrl);
+  }
+  const indice = todas.data ?? [];
+  const tipos = [...new Set(indice.map((t) => t.tipo).filter((t): t is string => Boolean(t)))].sort((a, b) => a.localeCompare(b, "es"));
+  const temas = (temasConteo.data ?? []).sort((a, b) => a.tema.localeCompare(b.tema, "es"));
+  const filtrado = Boolean(filtros.q || filtros.tema || filtros.tipo || filtros.estado);
 
   return (
     <div className="space-y-6">
@@ -59,14 +73,14 @@ export default async function HerramientasPage({
           <h1 className="titulo">Herramientas</h1>
           <p className="text-muted-foreground text-sm" aria-live="polite">
             {filtrado
-              ? `${resultado.count ?? 0} de ${total.count ?? 0} herramientas`
+              ? `${resultado.count ?? 0} de ${total.count ?? 0} herramientas${filtros.tema ? ` · tema ${filtros.tema}` : ""}`
               : "Vídeos, artículos, libros y ejercicios para trabajar con los pacientes."}
           </p>
         </div>
-        <NuevaHerramienta tipos={tipos} />
+        <NuevaHerramienta tipos={tipos} temas={temas.map((t) => t.tema)} />
       </div>
 
-      {(total.count ?? 0) > 0 && <FiltrosHerramientas activos={filtros} tipos={tipos} />}
+      {(total.count ?? 0) > 0 && <FiltrosHerramientas activos={filtros} tipos={tipos} temas={temas} indice={indice} />}
 
       {resultado.error ? (
         <p role="alert" className="bg-destructive/10 text-destructive rounded-lg px-3 py-2.5 text-sm">
@@ -85,6 +99,7 @@ export default async function HerramientasPage({
           {herramientas.map((h) => {
             const Icono = iconoTipo(h.tipo);
             const video = idYoutube(h.ubicacion);
+            const portada = h.portada_ruta ? portadas.get(h.portada_ruta) : undefined;
             return (
               <li key={h.id}>
                 <Link
@@ -98,6 +113,15 @@ export default async function HerramientasPage({
                       <img
                         src={`https://i.ytimg.com/vi/${video}/mqdefault.jpg`} alt="" loading="lazy"
                         className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                      />
+                    ) : portada ? (
+                      // eslint-disable-next-line @next/next/no-img-element -- enlace firmado que caduca
+                      <img
+                        src={portada} alt="" loading="lazy"
+                        className={cn(
+                          "size-full object-cover transition-transform duration-300 group-hover:scale-[1.03]",
+                          h.portada_origen === "archivo" && "object-top",
+                        )}
                       />
                     ) : (
                       <div className="text-link/70 grid size-full place-items-center">
@@ -114,6 +138,22 @@ export default async function HerramientasPage({
                     <p className="leading-snug font-semibold group-hover:underline group-hover:underline-offset-2">{h.titulo}</p>
                     {h.autores.length > 0 && (
                       <p className="text-muted-foreground truncate text-[0.84rem]">{h.autores.join(", ")}</p>
+                    )}
+                    {h.temas.length > 0 && (
+                      <ul aria-label="Temas" className="flex flex-wrap gap-1">
+                        {h.temas.slice(0, 4).map((t) => (
+                          <li
+                            key={t}
+                            className={cn(
+                              "rounded-md px-2 py-0.5 text-xs font-medium",
+                              t === filtros.tema ? "bg-primary text-primary-foreground" : "bg-brand/60",
+                            )}
+                          >
+                            {t}
+                          </li>
+                        ))}
+                        {h.temas.length > 4 && <li className="text-muted-foreground px-1 py-0.5 text-xs">+{h.temas.length - 4}</li>}
+                      </ul>
                     )}
                     <div className="text-secondary-foreground mt-auto flex flex-wrap items-center gap-x-3.5 gap-y-1 pt-1 text-[0.8125rem]">
                       {h.estado && (

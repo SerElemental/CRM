@@ -7,6 +7,12 @@ import type { Tono } from "@/lib/tono";
 /** Tipos que se sugieren al escribir; Marcela puede crear otros. */
 export const TIPOS_SUGERIDOS = ["Vídeo", "Artículo", "Libro", "Ejercicio", "Documento", "Podcast", "Presentación"];
 
+/** Temas que se sugieren al clasificar; Marcela puede crear otros. */
+export const TEMAS_SUGERIDOS = [
+  "Ansiedad", "Depresión", "Duelo", "Aborto", "Autoestima", "Relaciones de pareja", "Familia",
+  "Trauma", "Estrés", "Emociones", "Límites", "Infancia",
+];
+
 export const ESTADOS_HERRAMIENTA: { value: HerramientaEstado; label: string }[] = [
   { value: "sin_empezar", label: "Sin empezar" },
   { value: "en_curso", label: "En curso" },
@@ -19,7 +25,17 @@ export const ESTADO_HERRAMIENTA_TONO: Record<HerramientaEstado, Tono> = {
   sin_empezar: "outline", en_curso: "warning", finalizado: "success",
 };
 
-const sinTildes = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+export const sinTildes = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+/** Junta las sugerencias sin repetir (sin importar mayúsculas ni tildes), en orden alfabético. */
+export function unirEtiquetas(...listas: string[][]): string[] {
+  const vistas = new Map<string, string>();
+  for (const t of listas.flat()) {
+    const limpio = t.trim();
+    if (limpio && !vistas.has(sinTildes(limpio))) vistas.set(sinTildes(limpio), limpio);
+  }
+  return [...vistas.values()].sort((a, b) => a.localeCompare(b, "es"));
+}
 
 /** Ícono según el tipo (lo que no se reconoce lleva una herramienta). */
 export function iconoTipo(tipo: string | null): LucideIcon {
@@ -104,3 +120,6 @@ export const claseArchivo = (nombre: string): string | null => EXTENSIONES[exten
 
 export const tamanoLegible = (bytes: number | null) =>
   bytes == null ? "" : bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+
+/** Si de este archivo se puede sacar una miniatura para la portada (PDF o imagen). */
+export const admiteMiniatura = (nombre: string) => ["pdf", "jpg", "jpeg", "png", "webp", "gif"].includes(extension(nombre));

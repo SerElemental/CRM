@@ -83,11 +83,57 @@ describe("herramientas", () => {
     });
   });
 
+  it("clasifica por temas: filtra, cuenta por tema y los encuentra en la búsqueda", async () => {
+    await como(db, staff, async () => {
+      await db.query("insert into public.herramientas (titulo, temas) values ('Carta al ser querido', '{Duelo}')");
+      await db.query("insert into public.herramientas (titulo, temas) values ('Respiración 4-7-8', '{Ansiedad,Depresión}')");
+      await db.query("insert into public.herramientas (titulo, temas) values ('Diario de emociones', '{Ansiedad}')");
+
+      const ansiedad = (await db.query<{ titulo: string }>(
+        "select titulo from public.herramientas_listado where temas @> '{Ansiedad}' order by titulo",
+      )).rows.map((r) => r.titulo);
+      expect(ansiedad).toEqual(["Diario de emociones", "Respiración 4-7-8"]);
+
+      const temas = (await db.query<{ tema: string; total: number }>(
+        "select tema, total from public.herramientas_temas order by tema",
+      )).rows;
+      expect(temas).toEqual([
+        { tema: "Ansiedad", total: 2 }, { tema: "Depresión", total: 1 }, { tema: "Duelo", total: 1 },
+      ]);
+
+      const porTema = await uno<{ titulo: string }>(
+        "select titulo from public.herramientas_listado where busqueda like '%depresion%'",
+      );
+      expect(porTema.titulo).toBe("Respiración 4-7-8");
+    });
+  });
+
+  it("la portada va dentro de la carpeta de su herramienta y siempre con su origen", async () => {
+    await como(db, staff, async () => {
+      const h = await uno<{ id: string }>("insert into public.herramientas (titulo) values ('Con portada') returning id");
+      await db.query(
+        "update public.herramientas set portada_ruta = $2, portada_origen = 'enlace' where id = $1",
+        [h.id, `${h.id}/portada-1.jpg`],
+      );
+      const fila = await uno<{ portada_ruta: string }>(
+        "select portada_ruta from public.herramientas_listado where id = $1", [h.id],
+      );
+      expect(fila.portada_ruta).toBe(`${h.id}/portada-1.jpg`);
+      await expect(
+        db.query("update public.herramientas set portada_ruta = 'otra/x.jpg' where id = $1", [h.id]),
+      ).rejects.toThrow();
+      await expect(
+        db.query("update public.herramientas set portada_origen = null where id = $1", [h.id]),
+      ).rejects.toThrow();
+    });
+  });
+
   it("el rol anónimo no tiene acceso", async () => {
     await db.exec("set role anon");
     try {
       await expect(db.query("select * from public.herramientas")).rejects.toThrow();
       await expect(db.query("select * from public.herramientas_listado")).rejects.toThrow();
+      await expect(db.query("select * from public.herramientas_temas")).rejects.toThrow();
     } finally {
       await db.exec("reset role");
     }

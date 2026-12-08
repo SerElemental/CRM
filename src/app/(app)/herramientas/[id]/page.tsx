@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { idYoutube } from "@/lib/herramientas";
+import { admiteMiniatura, idYoutube, unirEtiquetas } from "@/lib/herramientas";
 import { createClient } from "@/lib/supabase/server";
 import { Archivos } from "./archivos";
 import { Contenido } from "./contenido";
 import { EliminarHerramienta } from "./eliminar";
 import { Extractos } from "./extractos";
+import { Portada } from "./portada";
 import { Propiedades } from "./propiedades";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
@@ -24,16 +25,20 @@ export default async function HerramientaPage({ params }: { params: Promise<{ id
   const supabase = await createClient();
   const [{ data: h }, { data: archivos }, { data: extractos }, { data: otras }] = await Promise.all([
     supabase.from("herramientas").select("*").eq("id", id).maybeSingle(),
-    supabase.from("herramienta_archivos").select("id, nombre, tipo, tamano").eq("herramienta_id", id).order("created_at"),
+    supabase.from("herramienta_archivos").select("id, nombre, tipo, tamano, ruta").eq("herramienta_id", id).order("created_at"),
     supabase.from("herramienta_extractos").select("id, titulo, posicion, tipo, contenido").eq("herramienta_id", id).order("created_at"),
-    // Para sugerir autores y tipos que ya se usaron en otras herramientas.
-    supabase.from("herramientas").select("autores, tipo").range(0, 999),
+    // Para sugerir autores, tipos y temas que ya se usaron en otras herramientas.
+    supabase.from("herramientas").select("autores, tipo, temas").range(0, 999),
   ]);
   if (!h) notFound();
 
   const autoresConocidos = [...new Set((otras ?? []).flatMap((o) => o.autores))].sort((a, b) => a.localeCompare(b, "es"));
+  const temasConocidos = unirEtiquetas(...(otras ?? []).map((o) => o.temas));
   const tiposConocidos = [...new Set((otras ?? []).map((o) => o.tipo).filter((t): t is string => Boolean(t)))];
   const video = idYoutube(h.ubicacion);
+  const portada = h.portada_ruta && !video
+    ? (await supabase.storage.from("herramientas").createSignedUrl(h.portada_ruta, 60 * 60)).data?.signedUrl ?? null
+    : null;
 
   return (
     <div className="mx-auto max-w-[54rem] space-y-8">
@@ -45,11 +50,19 @@ export default async function HerramientaPage({ params }: { params: Promise<{ id
 
       <Propiedades
         id={h.id}
-        inicial={{ titulo: h.titulo, autores: h.autores, tipo: h.tipo ?? "", ubicacion: h.ubicacion ?? "", estado: h.estado }}
+        inicial={{ titulo: h.titulo, autores: h.autores, temas: h.temas, tipo: h.tipo ?? "", ubicacion: h.ubicacion ?? "", estado: h.estado }}
         autoresConocidos={autoresConocidos}
         tiposConocidos={tiposConocidos}
+        temasConocidos={temasConocidos}
       >
-        <Archivos herramientaId={h.id} archivos={archivos ?? []} />
+        {!video && (
+          <Portada
+            id={h.id} url={portada} origen={h.portada_origen}
+            hayEnlace={Boolean(h.ubicacion)}
+            archivos={(archivos ?? []).filter((a) => admiteMiniatura(a.nombre)).map(({ id, nombre, ruta }) => ({ id, nombre, ruta }))}
+          />
+        )}
+        <Archivos herramientaId={h.id} archivos={archivos ?? []} sinPortada={!h.portada_ruta && !video} />
       </Propiedades>
 
       <hr className="border-border" />

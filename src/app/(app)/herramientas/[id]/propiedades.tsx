@@ -1,17 +1,22 @@
 "use client";
 
-import { useCallback, useState, type ReactNode } from "react";
-import { CircleDot, ExternalLink, Link2, List, Loader, X } from "lucide-react";
+import { useCallback, useRef, useState, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
+import { CircleDot, ExternalLink, Link2, List, Loader, Tags } from "lucide-react";
 import { Segmentado } from "@/components/ui/segmentado";
 import type { HerramientaEstado } from "@/lib/database.types";
-import { ESTADOS_HERRAMIENTA, TIPOS_SUGERIDOS, enlaceCorto, normalizarEnlace } from "@/lib/herramientas";
+import {
+  ESTADOS_HERRAMIENTA, TEMAS_SUGERIDOS, TIPOS_SUGERIDOS, enlaceCorto, normalizarEnlace, unirEtiquetas,
+} from "@/lib/herramientas";
 import { cn } from "@/lib/utils";
 import { IndicadorGuardado, useAutoguardado } from "../../historias/autoguardado";
 import { guardarPropiedades, type PropiedadesHerramienta } from "../actions";
+import { CampoEtiquetas } from "../campo-etiquetas";
 
 type Valores = {
   titulo: string;
   autores: string[];
+  temas: string[];
   tipo: string;
   ubicacion: string;
   estado: HerramientaEstado | null;
@@ -38,20 +43,30 @@ const campo = "border-transparent hover:border-input focus:border-input focus:ri
  * después de dejar de escribir.
  */
 export function Propiedades({
-  id, inicial, autoresConocidos, tiposConocidos, children,
+  id, inicial, autoresConocidos, tiposConocidos, temasConocidos, children,
 }: {
   id: string;
   inicial: Valores;
   autoresConocidos: string[];
   tiposConocidos: string[];
+  temasConocidos: string[];
   /** La fila de archivos, que va con las demás propiedades. */
   children?: ReactNode;
 }) {
   const [v, setV] = useState<Valores>(inicial);
-  const [nuevoAutor, setNuevoAutor] = useState("");
   const [editandoEnlace, setEditandoEnlace] = useState(!inicial.ubicacion);
 
-  const guardar = useCallback((datos: PropiedadesHerramienta) => guardarPropiedades(id, datos), [id]);
+  const router = useRouter();
+  const enlaceGuardado = useRef(inicial.ubicacion);
+  const guardar = useCallback(async (datos: PropiedadesHerramienta) => {
+    const r = await guardarPropiedades(id, datos);
+    // Un enlace nuevo puede traer portada: se vuelve a pedir la página para mostrarla.
+    if (!r?.error && datos.ubicacion !== enlaceGuardado.current) {
+      enlaceGuardado.current = datos.ubicacion;
+      router.refresh();
+    }
+    return r;
+  }, [id, router]);
   const { estado, error, programar, guardarYa } = useAutoguardado(guardar);
 
   const cambiar = (parcial: Partial<Valores>, inmediato = false) => {
@@ -60,13 +75,6 @@ export function Propiedades({
     if (!nuevo.titulo.trim()) return; // sin nombre no se guarda; se avisa abajo
     programar(nuevo);
     if (inmediato) void guardarYa();
-  };
-
-  const agregarAutor = (texto: string) => {
-    const nombre = texto.trim().replace(/,$/, "").trim();
-    setNuevoAutor("");
-    if (!nombre || v.autores.some((a) => a.toLowerCase() === nombre.toLowerCase())) return;
-    cambiar({ autores: [...v.autores, nombre] }, true);
   };
 
   const enlace = normalizarEnlace(v.ubicacion);
@@ -91,43 +99,19 @@ export function Propiedades({
       </div>
 
       <div className="space-y-2.5">
+        <Fila icono={Tags} nombre="Temas" id="h-temas">
+          <CampoEtiquetas
+            valor={v.temas} onChange={(temas) => cambiar({ temas }, true)} color="marca"
+            sugerencias={unirEtiquetas(TEMAS_SUGERIDOS, temasConocidos)}
+            placeholder="Agregar tema (depresión, duelo…)" etiquetaId="h-temas"
+          />
+        </Fila>
+
         <Fila icono={List} nombre="Autor" id="h-autor">
-          <div
-            className="hover:border-input focus-within:border-input focus-within:bg-card focus-within:ring-ring/50 flex min-h-10 flex-wrap items-center gap-1.5 rounded-lg border border-transparent px-2 py-1.5 transition-colors focus-within:ring-3"
-          >
-            {v.autores.map((a) => (
-              <span key={a} className="bg-info-soft text-info-foreground inline-flex h-7 items-center gap-1 rounded-md pr-1 pl-2.5 text-[0.84rem] font-medium">
-                {a}
-                <button
-                  type="button" aria-label={`Quitar a ${a}`}
-                  onClick={() => cambiar({ autores: v.autores.filter((x) => x !== a) }, true)}
-                  className="hover:bg-foreground/10 grid size-5 place-items-center rounded"
-                >
-                  <X className="size-3.5" />
-                </button>
-              </span>
-            ))}
-            <input
-              value={nuevoAutor} list="h-autores" aria-labelledby="h-autor" maxLength={120}
-              placeholder={v.autores.length ? "" : "Agregar autor"}
-              onChange={(e) => {
-                const t = e.target.value;
-                if (t.endsWith(",")) agregarAutor(t);
-                else setNuevoAutor(t);
-              }}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") { e.preventDefault(); agregarAutor(nuevoAutor); }
-                if (e.key === "Backspace" && !nuevoAutor && v.autores.length) {
-                  cambiar({ autores: v.autores.slice(0, -1) }, true);
-                }
-              }}
-              onBlur={() => nuevoAutor.trim() && agregarAutor(nuevoAutor)}
-              className="placeholder:text-muted-foreground/70 h-7 min-w-24 flex-1 bg-transparent px-0.5 text-base outline-none md:text-sm"
-            />
-            <datalist id="h-autores">
-              {autoresConocidos.filter((a) => !v.autores.includes(a)).map((a) => <option key={a} value={a} />)}
-            </datalist>
-          </div>
+          <CampoEtiquetas
+            valor={v.autores} onChange={(autores) => cambiar({ autores }, true)} max={20}
+            sugerencias={autoresConocidos} placeholder="Agregar autor" etiquetaId="h-autor"
+          />
         </Fila>
 
         <Fila icono={CircleDot} nombre="Tipo" id="h-tipo">

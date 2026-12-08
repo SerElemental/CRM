@@ -28,3 +28,16 @@ describe("herramientas", () => {
     expect(claseArchivo("script.exe")).toBeNull();
   });
 });
+
+describe("vista previa de un artículo web", () => {
+  it("toma la imagen de og:image y completa la dirección relativa", async () => {
+    const { buscarImagen } = await import("./vista-previa");
+    const html = `<html><head>
+      <meta name="twitter:image" content="https://x.co/tw.jpg">
+      <meta content="/img/portada.jpg?a=1&amp;b=2" property="og:image" />
+    </head></html>`;
+    expect(buscarImagen(html, "https://revista.co/articulo/amor")).toBe("https://revista.co/img/portada.jpg?a=1&b=2");
+    expect(buscarImagen("<meta name='twitter:image' content='https://x.co/tw.jpg'>", "https://a.co")).toBe("https://x.co/tw.jpg");
+    expect(buscarImagen("<html><title>Sin imagen</title></html>", "https://a.co")).toBeNull();
+  });
+});
