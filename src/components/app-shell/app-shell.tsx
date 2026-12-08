@@ -83,7 +83,7 @@ export function AppShell({ nombre, children }: { nombre: string; children: React
 
       <nav
         aria-label="Principal"
-        className="bg-card border-input fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t pb-[env(safe-area-inset-bottom)] md:hidden"
+        className="bg-card border-input fixed inset-x-0 bottom-0 z-30 grid grid-cols-6 border-t pb-[env(safe-area-inset-bottom)] md:hidden"
       >
         {NAV.map((item) => {
           const activo = esActivo(item.href);
@@ -93,7 +93,7 @@ export function AppShell({ nombre, children }: { nombre: string; children: React
               href={item.href}
               aria-current={activo ? "page" : undefined}
               className={cn(
-                "flex h-16 flex-col items-center justify-center gap-1 text-xs",
+                "flex h-16 flex-col items-center justify-center gap-1 text-[0.6875rem]",
                 activo ? "text-foreground font-semibold shadow-[inset_0_2px_0_var(--foreground)]" : "text-secondary-foreground font-medium",
               )}
             >

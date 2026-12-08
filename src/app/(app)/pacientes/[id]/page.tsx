@@ -7,6 +7,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Estado } from "@/components/ui/estado";
 import { Iniciales } from "@/components/ui/iniciales";
 import { Resumen } from "@/components/ui/resumen";
+import { ZONA_MARCELA, hoyEnZona, zonaPorPais } from "@/lib/citas";
 import { anioActual, formatearDinero, formatearFecha, hoyBogota } from "@/lib/fecha";
 import {
   ESTADO_LABEL, ESTADO_TONO, MODALIDAD_LABEL, PLAN_TRABAJO_LABEL, TIPO_LABEL, textoRelacionEmergencia,
@@ -16,6 +17,7 @@ import { dinero } from "@/lib/facturas/tipos";
 import { createClient } from "@/lib/supabase/server";
 import { cn } from "@/lib/utils";
 import { marcarFlyerEnviado } from "../actions";
+import { CitasPaciente } from "./citas-paciente";
 import { RegistrarPaquete, RegistrarSesion, SesionesPanel } from "./sesiones-panel";
 
 export const metadata: Metadata = { title: "Ficha del paciente" };
@@ -50,7 +52,9 @@ export default async function FichaPacientePage({ params }: { params: Promise<{ 
   const { data: p } = await supabase.from("pacientes_listado").select("*").eq("id", id).maybeSingle();
   if (!p) notFound();
 
-  const [{ data: sesiones }, { data: tarifas }, { data: plan }, { data: facturas }] = await Promise.all([
+  const [
+    { data: sesiones }, { data: tarifas }, { data: plan }, { data: facturas }, { data: citas }, { data: ultimaCita },
+  ] = await Promise.all([
     supabase.from("sesiones").select("*").eq("paciente_id", id).order("numero", { ascending: false }),
     supabase.from("paciente_tarifas").select("*").eq("paciente_id", id).in("anio", [anio, anio - 1]),
     p.plan_membresia_id
@@ -63,6 +67,22 @@ export default async function FichaPacientePage({ params }: { params: Promise<{ 
       .order("fecha", { ascending: false })
       .order("created_at", { ascending: false })
       .limit(100),
+    supabase
+      .from("citas_agenda")
+      .select("*")
+      .eq("paciente_id", id)
+      .eq("estado", "programada")
+      .gte("fin", new Date().toISOString())
+      .order("inicio")
+      .limit(20),
+    // La zona de su última cita es la mejor pista para la siguiente.
+    supabase
+      .from("citas")
+      .select("zona_horaria")
+      .eq("paciente_id", id)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle(),
   ]);
   const tarifa = (a: number) => {
     const t = (tarifas ?? []).find((x) => x.anio === a);
@@ -129,6 +149,13 @@ export default async function FichaPacientePage({ params }: { params: Promise<{ 
 
       <div className="flex flex-col gap-7 lg:flex-row lg:items-start">
         <div className="min-w-0 flex-1 space-y-9">
+          <CitasPaciente
+            paciente={{ id, nombre: p.nombre_completo, pais: p.pais }}
+            citas={citas ?? []}
+            zonaInicial={ultimaCita?.zona_horaria ?? zonaPorPais(p.pais)}
+            hoy={hoyEnZona(ZONA_MARCELA)}
+          />
+
           <SesionesPanel pacienteId={id} sesiones={sesiones ?? []} />
 
           <section className="space-y-3.5" aria-labelledby="facturas-titulo">

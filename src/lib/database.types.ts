@@ -321,6 +321,36 @@ export type HerramientaListado = Pick<
 
 export type PacienteFaceta = { faceta: string; valor: string | null; total: number };
 
+export type CitaEstado = "programada" | "cancelada" | "realizada" | "no_asistio";
+export type CitaOrigen = "crm" | "reserva" | "calendly";
+
+export type Cita = {
+  id: string;
+  paciente_id: string;
+  inicio: string;
+  fin: string;
+  zona_horaria: string;
+  estado: CitaEstado;
+  origen: CitaOrigen;
+  notas: string | null;
+  zoom_reunion_id: string | null;
+  zoom_enlace: string | null;
+  google_evento_id: string | null;
+  recordatorio_enviado_en: string | null;
+  cancelada_en: string | null;
+  creada_por: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+/** Vista `citas_agenda`: la cita con el nombre y contacto del paciente. */
+export type CitaAgenda = Cita & {
+  paciente_nombre: string;
+  paciente_email: string | null;
+  paciente_telefono: string | null;
+  paciente_pais: string | null;
+};
+
 export type Database = {
   public: {
     Tables: {
@@ -354,6 +384,7 @@ export type Database = {
       >;
       herramienta_archivos: Tabla<HerramientaArchivo, "id" | "tipo" | "tamano" | "subido_por" | "created_at">;
       herramienta_extractos: Tabla<HerramientaExtracto, "id" | "posicion" | "tipo" | "contenido" | "created_at" | "updated_at">;
+      citas: Tabla<Cita, Exclude<keyof Cita, "paciente_id" | "inicio" | "fin">>;
     };
     Views: {
       pacientes_listado: { Row: PacienteListado; Relationships: [] };
@@ -363,6 +394,7 @@ export type Database = {
       historias_listado: { Row: HistoriaListado; Relationships: [] };
       herramientas_listado: { Row: HerramientaListado; Relationships: [] };
       herramientas_temas: { Row: { tema: string; total: number }; Relationships: [] };
+      citas_agenda: { Row: CitaAgenda; Relationships: [] };
     };
     Functions: {
       registrar_sesion: {
@@ -429,6 +461,8 @@ export type Database = {
       nota_estado: NotaEstado;
       objetivo_estado: ObjetivoEstado;
       herramienta_estado: HerramientaEstado;
+      cita_estado: CitaEstado;
+      cita_origen: CitaOrigen;
     };
     CompositeTypes: Record<string, never>;
   };
