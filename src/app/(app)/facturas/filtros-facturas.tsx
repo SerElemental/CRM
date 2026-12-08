@@ -4,9 +4,9 @@ import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Search } from "lucide-react";
 import { Input } from "@/components/ui/input";
-import { EMPRESA_LABEL, FACTURA_ESTADOS } from "@/lib/facturas/estados";
+import { EMPRESA_LABEL, FACTURA_ESTADOS, FACTURA_TIPOS } from "@/lib/facturas/estados";
 
-export type FiltrosFactura = { q: string; mes: string; empresa: string; estado: string };
+export type FiltrosFactura = { q: string; mes: string; empresa: string; estado: string; tipo: string };
 
 function aUrl(f: FiltrosFactura) {
   const p = new URLSearchParams();
@@ -31,7 +31,7 @@ export function FiltrosFacturas({ activos, empresas }: { activos: FiltrosFactura
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [texto, activos]);
 
-  const hay = Boolean(activos.q || activos.mes || activos.empresa || activos.estado);
+  const hay = Boolean(activos.q || activos.mes || activos.empresa || activos.estado || activos.tipo);
 
   return (
     <section aria-label="Buscar y filtrar facturas" className="flex flex-wrap items-center gap-2.5">
@@ -55,6 +55,13 @@ export function FiltrosFacturas({ activos, empresas }: { activos: FiltrosFactura
         {empresas.map((c) => <option key={c} value={c}>{EMPRESA_LABEL[c] ?? c}</option>)}
       </select>
       <select
+        value={activos.tipo} aria-label="Tipo de documento" className="control sm:w-44"
+        onChange={(e) => ir({ ...activos, tipo: e.target.value })}
+      >
+        <option value="">Todos los tipos</option>
+        {FACTURA_TIPOS.map((t) => <option key={t.value} value={t.value}>{t.label}</option>)}
+      </select>
+      <select
         value={activos.estado} aria-label="Estado" className="control sm:w-44"
         onChange={(e) => ir({ ...activos, estado: e.target.value })}
       >
@@ -64,7 +71,7 @@ export function FiltrosFacturas({ activos, empresas }: { activos: FiltrosFactura
       {hay && (
         <button
           type="button"
-          onClick={() => { setTexto(""); ir({ q: "", mes: "", empresa: "", estado: "" }); }}
+          onClick={() => { setTexto(""); ir({ q: "", mes: "", empresa: "", estado: "", tipo: "" }); }}
           className="enlace px-1.5 text-[0.8125rem]"
         >
           Limpiar

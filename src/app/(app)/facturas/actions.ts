@@ -47,6 +47,8 @@ export async function emitirFactura(_prev: FacturaState, formData: FormData): Pr
     p_items: itemsParaGuardar(d.items),
     p_notas: d.notas,
     p_sesiones: sesiones,
+    p_tipo: d.tipo,
+    p_pagada_el: d.tipo === "factura" ? (d.pagadaEl ?? d.fecha) : null,
   });
   if (error || !id) return { error: error ? mensaje(error, "No se pudo emitir la factura.") : "No se pudo emitir la factura." };
 
@@ -74,6 +76,26 @@ export async function reabrirFactura(id: string, pacienteId: string | null) {
   const supabase = await createClient();
   await supabase.rpc("reabrir_factura", { p_factura: id });
   refrescar(id, pacienteId);
+}
+
+/** Genera la factura de una cuenta de cobro pagada y lleva a ella. */
+export async function facturarCuentaCobro(
+  id: string, pacienteId: string | null, _prev: FacturaState, formData: FormData,
+): Promise<FacturaState> {
+  await requireProfile();
+  if (!idSchema.safeParse(id).success) return { error: "Cuenta de cobro inválida." };
+  const fecha = String(formData.get("fecha") ?? "");
+  const supabase = await createClient();
+  const { data: nueva, error } = await supabase.rpc("facturar_cuenta_cobro", {
+    p_cuenta: id,
+    ...(/^\d{4}-\d{2}-\d{2}$/.test(fecha) ? { p_fecha: fecha } : {}),
+  });
+  if (error || !nueva) {
+    return { error: error ? mensaje(error, "No se pudo generar la factura.") : "No se pudo generar la factura." };
+  }
+  refrescar(id, pacienteId);
+  refrescar(nueva);
+  redirect(`/facturas/${nueva}`);
 }
 
 export async function anularFactura(

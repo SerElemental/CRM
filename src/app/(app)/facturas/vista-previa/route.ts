@@ -2,6 +2,7 @@ import { type NextRequest } from "next/server";
 import { getProfile } from "@/lib/auth";
 import { facturaNuevaSchema, itemsParaGuardar, leerEmisor } from "@/lib/facturas/esquema";
 import { generarFacturaPDF } from "@/lib/facturas/factura-pdf";
+import { prefijoDocumento } from "@/lib/facturas/tipos";
 import { createClient } from "@/lib/supabase/server";
 
 /**
@@ -32,8 +33,11 @@ export async function POST(request: NextRequest) {
   if (!fila) return new Response("La empresa no existe.", { status: 400 });
   const emisor = leerEmisor(fila.datos);
 
+  const { tipo } = r.data;
   const pdf = await generarFacturaPDF({
-    numero: `${emisor.prefijo}-${r.data.fecha.slice(0, 4)}-····`,
+    tipo,
+    numero: `${prefijoDocumento(emisor, tipo) ?? "—"}-${r.data.fecha.slice(0, 4)}-····`,
+    pagadaEl: tipo === "factura" ? (r.data.pagadaEl ?? r.data.fecha) : null,
     fecha: r.data.fecha,
     emisor,
     cliente: r.data.cliente,

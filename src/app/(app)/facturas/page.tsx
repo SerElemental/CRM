@@ -5,10 +5,11 @@ import { buttonVariants } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Estado } from "@/components/ui/estado";
 import { Resumen } from "@/components/ui/resumen";
-import type { FacturaEstado } from "@/lib/database.types";
+import type { FacturaEstado, FacturaTipo } from "@/lib/database.types";
 import { formatearFecha } from "@/lib/fecha";
 import {
-  EMPRESA_LABEL, FACTURA_ESTADO_LABEL, FACTURA_ESTADO_TONO, FACTURA_ESTADOS, rangoDelMes,
+  EMPRESA_LABEL, FACTURA_ESTADO_LABEL, FACTURA_ESTADO_TONO, FACTURA_ESTADOS, FACTURA_TIPO_LABEL, FACTURA_TIPOS,
+  rangoDelMes,
 } from "@/lib/facturas/estados";
 import { dinero, fechaLarga } from "@/lib/facturas/tipos";
 import { normalizarBusqueda } from "@/lib/pacientes-filtros";
@@ -38,17 +39,20 @@ export default async function FacturasPage({
     mes: rangoDelMes(uno(sp.mes)) ? uno(sp.mes) : "",
     empresa: empresas.includes(uno(sp.empresa)) ? uno(sp.empresa) : "",
     estado: FACTURA_ESTADOS.some((e) => e.value === uno(sp.estado)) ? uno(sp.estado) : "",
+    tipo: FACTURA_TIPOS.some((t) => t.value === uno(sp.tipo)) ? uno(sp.tipo) : "",
   };
   const rango = rangoDelMes(filtros.mes);
   const busqueda = normalizarBusqueda(filtros.q).replace(/[\\%_]/g, "\\$&");
   const estado = (filtros.estado || null) as FacturaEstado | null;
+  const tipo = (filtros.tipo || null) as FacturaTipo | null;
 
   let consulta = supabase
     .from("facturas_listado")
-    .select("id, numero, fecha, emisor_clave, paciente_id, moneda, total, estado, cliente_nombre, paciente_nombre", { count: "exact" });
+    .select("id, numero, tipo, fecha, emisor_clave, paciente_id, moneda, total, estado, cliente_nombre, paciente_nombre", { count: "exact" });
   if (rango) consulta = consulta.gte("fecha", rango.desde).lte("fecha", rango.hasta);
   if (filtros.empresa) consulta = consulta.eq("emisor_clave", filtros.empresa);
   if (estado) consulta = consulta.eq("estado", estado);
+  if (tipo) consulta = consulta.eq("tipo", tipo);
   if (busqueda) consulta = consulta.ilike("busqueda", `%${busqueda}%`);
 
   const [resultado, totales] = await Promise.all([
@@ -59,10 +63,13 @@ export default async function FacturasPage({
       p_emisor: filtros.empresa || null,
       p_estado: estado,
       p_busqueda: busqueda || null,
+      p_tipo: tipo,
     }),
   ]);
 
   const facturas = resultado.data ?? [];
+  // Si se está viendo solo facturas, «Nueva factura» abre el formulario con ese tipo ya elegido.
+  const nueva = tipo === "factura" ? "/facturas/nueva?tipo=factura" : "/facturas/nueva";
   const total = resultado.count ?? 0;
   const sumas = [...(totales.data ?? [])].sort((a, b) => a.moneda.localeCompare(b.moneda));
 
@@ -76,7 +83,7 @@ export default async function FacturasPage({
             {rango && ` · ${fechaLarga(rango.desde, "es").replace(/^1 de /, "")}`}
           </p>
         </div>
-        <Link href="/facturas/nueva" className={buttonVariants()}>
+        <Link href={nueva} className={buttonVariants()}>
           <Plus strokeWidth={2.2} /> Nueva factura
         </Link>
       </div>
@@ -90,6 +97,7 @@ export default async function FacturasPage({
           datos={sumas.map((s) => ({
             titulo: `Total en ${s.moneda}${estado ? ` · ${FACTURA_ESTADO_LABEL[estado].toLowerCase()}s` : ""}`,
             valor: dinero(Number(s.total), s.moneda),
+            // Sin filtro de tipo, la factura que salió de una cuenta de cobro no se suma (ni se cuenta) dos veces.
             detalle: `${s.cantidad} ${s.cantidad === 1 ? "documento" : "documentos"}${estado ? "" : " · sin contar anuladas"}`,
           }))}
         />
@@ -103,9 +111,9 @@ export default async function FacturasPage({
         <div className="panel">
           <EmptyState
             icon={ReceiptText}
-            title={filtros.q || filtros.mes || filtros.empresa || filtros.estado ? "No hay facturas con estos filtros" : "Aún no hay facturas"}
+            title={filtros.q || filtros.mes || filtros.empresa || filtros.estado || filtros.tipo ? "No hay facturas con estos filtros" : "Aún no hay facturas"}
             description="Cada factura que emitas queda guardada aquí y en la ficha del paciente."
-            action={<Link href="/facturas/nueva" className={buttonVariants({ variant: "outline", size: "sm" })}>Nueva factura</Link>}
+            action={<Link href={nueva} className={buttonVariants({ variant: "outline", size: "sm" })}>Nueva factura</Link>}
           />
         </div>
       ) : (
@@ -114,6 +122,7 @@ export default async function FacturasPage({
             <thead>
               <tr>
                 <th>Número</th>
+                <th>Tipo</th>
                 <th>Fecha</th>
                 <th>A nombre de</th>
                 <th>Empresa</th>
@@ -130,6 +139,7 @@ export default async function FacturasPage({
                       {f.numero}
                     </Link>
                   </td>
+                  <td className="text-secondary-foreground whitespace-nowrap">{FACTURA_TIPO_LABEL[f.tipo]}</td>
                   <td className="text-secondary-foreground whitespace-nowrap">{formatearFecha(f.fecha)}</td>
                   <td>
                     <span className="font-medium">{f.cliente_nombre}</span>

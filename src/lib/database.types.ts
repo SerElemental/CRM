@@ -13,6 +13,8 @@ export type SesionPago = "pagada" | "paquete" | "sin_pagar" | "no_aplica";
 export type SesionOrigen = "excel" | "crm";
 export type RelacionEmergencia = "mama" | "papa" | "esposo" | "hijo" | "otro";
 export type FacturaEstado = "emitida" | "pagada" | "anulada";
+/** Ver la migración `…0011`: cobro pendiente o documento de un pago recibido. */
+export type FacturaTipo = "cuenta_cobro" | "factura";
 export type HistoriaOrigen = "crm" | "word";
 export type NotaEstado = "borrador" | "firmada";
 export type ObjetivoEstado = "pendiente" | "en_curso" | "trabajado";
@@ -114,6 +116,9 @@ export type Factura = {
   id: string;
   emisor_clave: string;
   paciente_id: string | null;
+  tipo: FacturaTipo;
+  /** Cuenta de cobro de la que se generó esta factura. */
+  cuenta_cobro_id: string | null;
   numero: string;
   anio: number;
   consecutivo: number;
@@ -137,7 +142,8 @@ export type Factura = {
 /** Vista `facturas_listado`. */
 export type FacturaListado = Pick<
   Factura,
-  "id" | "numero" | "fecha" | "emisor_clave" | "paciente_id" | "moneda" | "total" | "estado" | "pagada_el" | "created_at"
+  | "id" | "numero" | "fecha" | "emisor_clave" | "paciente_id" | "moneda" | "total" | "estado" | "pagada_el" | "created_at"
+  | "tipo" | "cuenta_cobro_id"
 > & { cliente_nombre: string | null; paciente_nombre: string | null; busqueda: string };
 
 /** Historia clínica: 1:1 con el paciente (ver la migración `…0010`). */
@@ -265,6 +271,48 @@ export type HistoriaListado = {
 };
 
 /** Vista `pacientes_facetas`: cuántos pacientes hay por valor de cada filtro. */
+export type HerramientaEstado = "sin_empezar" | "en_curso" | "finalizado";
+
+export type Herramienta = {
+  id: string;
+  titulo: string;
+  autores: string[];
+  tipo: string | null;
+  ubicacion: string | null;
+  estado: HerramientaEstado | null;
+  contenido: string;
+  busqueda: string;
+  creada_por: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type HerramientaArchivo = {
+  id: string;
+  herramienta_id: string;
+  nombre: string;
+  ruta: string;
+  tipo: string | null;
+  tamano: number | null;
+  subido_por: string | null;
+  created_at: string;
+};
+
+export type HerramientaExtracto = {
+  id: string;
+  herramienta_id: string;
+  titulo: string;
+  posicion: string | null;
+  tipo: string | null;
+  contenido: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export type HerramientaListado = Pick<
+  Herramienta, "id" | "titulo" | "autores" | "tipo" | "ubicacion" | "estado" | "busqueda" | "created_at" | "updated_at"
+> & { archivos_total: number; extractos_total: number; tiene_contenido: boolean };
+
 export type PacienteFaceta = { faceta: string; valor: string | null; total: number };
 
 export type Database = {
@@ -293,6 +341,12 @@ export type Database = {
       historia_objetivos: Tabla<HistoriaObjetivo, "id" | "estado" | "orden" | "created_at" | "updated_at">;
       historia_adjuntos: Tabla<HistoriaAdjunto, "id" | "tipo" | "tamano" | "subido_por" | "created_at">;
       historia_cambios: { Row: HistoriaCambio; Insert: never; Update: never; Relationships: [] };
+      herramientas: Tabla<
+        Herramienta,
+        "id" | "autores" | "tipo" | "ubicacion" | "estado" | "contenido" | "busqueda" | "creada_por" | "created_at" | "updated_at"
+      >;
+      herramienta_archivos: Tabla<HerramientaArchivo, "id" | "tipo" | "tamano" | "subido_por" | "created_at">;
+      herramienta_extractos: Tabla<HerramientaExtracto, "id" | "posicion" | "tipo" | "contenido" | "created_at" | "updated_at">;
     };
     Views: {
       pacientes_listado: { Row: PacienteListado; Relationships: [] };
@@ -300,6 +354,7 @@ export type Database = {
       facturas_listado: { Row: FacturaListado; Relationships: [] };
       sesiones_por_facturar: { Row: Sesion; Relationships: [] };
       historias_listado: { Row: HistoriaListado; Relationships: [] };
+      herramientas_listado: { Row: HerramientaListado; Relationships: [] };
     };
     Functions: {
       registrar_sesion: {
@@ -321,9 +376,12 @@ export type Database = {
           p_items: unknown;
           p_notas?: string | null;
           p_sesiones?: string[];
+          p_tipo?: FacturaTipo;
+          p_pagada_el?: string | null;
         };
         Returns: string;
       };
+      facturar_cuenta_cobro: { Args: { p_cuenta: string; p_fecha?: string | null }; Returns: string };
       marcar_factura_pagada: { Args: { p_factura: string; p_fecha?: string }; Returns: undefined };
       reabrir_factura: { Args: { p_factura: string }; Returns: undefined };
       anular_factura: { Args: { p_factura: string; p_motivo: string }; Returns: undefined };
@@ -335,6 +393,7 @@ export type Database = {
           p_estado?: FacturaEstado | null;
           p_busqueda?: string | null;
           p_paciente?: string | null;
+          p_tipo?: FacturaTipo | null;
         };
         Returns: { moneda: Moneda; cantidad: number; total: number }[];
       };
@@ -357,9 +416,11 @@ export type Database = {
       sesion_pago: SesionPago;
       sesion_origen: SesionOrigen;
       factura_estado: FacturaEstado;
+      factura_tipo: FacturaTipo;
       historia_origen: HistoriaOrigen;
       nota_estado: NotaEstado;
       objetivo_estado: ObjetivoEstado;
+      herramienta_estado: HerramientaEstado;
     };
     CompositeTypes: Record<string, never>;
   };

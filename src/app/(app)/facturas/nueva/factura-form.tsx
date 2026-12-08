@@ -11,7 +11,9 @@ import { Iniciales } from "@/components/ui/iniciales";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { PacienteParaFacturar } from "@/lib/facturas/paciente";
-import { TEXTOS, dinero, fechaCorta, type Emisor } from "@/lib/facturas/tipos";
+import {
+  TEXTOS, dinero, fechaCorta, fechaLarga, nombreDocumento, prefijoDocumento, type Emisor, type TipoDocumento,
+} from "@/lib/facturas/tipos";
 import { ASISTENCIA_LABEL, PAGO_LABEL } from "@/lib/sesiones";
 import { MIN_LETRAS, resaltar, type Sugerencia } from "@/lib/sugerencias";
 import { cn } from "@/lib/utils";
@@ -27,6 +29,11 @@ type Renglon = {
 };
 
 const NOMBRE_PAIS: Record<string, string> = { co: "Colombia", us: "Estados Unidos" };
+
+const TIPOS: { value: TipoDocumento; titulo: string; ayuda: string }[] = [
+  { value: "cuenta_cobro", titulo: "Cuenta de cobro", ayuda: "Aún no ha pagado: «Total a pagar» y los datos bancarios." },
+  { value: "factura", titulo: "Recibo de pago", ayuda: "Ya pagó: nace pagado, con «Total pagado» y la fecha del pago." },
+];
 
 let contador = 0;
 const nuevaClave = () => `r${++contador}`;
@@ -181,11 +188,12 @@ function SelectorPaciente({ alElegir }: { alElegir: (id: string) => void }) {
 }
 
 export function FacturaForm({
-  emisores, hoy, pacienteInicial,
+  emisores, hoy, pacienteInicial, tipoInicial = "cuenta_cobro",
 }: {
   emisores: Emisor[];
   hoy: string;
   pacienteInicial: PacienteParaFacturar | null;
+  tipoInicial?: TipoDocumento;
 }) {
   const idForm = useId();
   const [confirmar, setConfirmar] = useState(false);
@@ -207,7 +215,12 @@ export function FacturaForm({
   const [claveEmisor, setClaveEmisor] = useState(emisorInicial.clave);
   const emisor = emisores.find((e) => e.clave === claveEmisor) ?? emisores[0];
 
+  const [tipo, setTipo] = useState<TipoDocumento>(tipoInicial);
   const [fecha, setFecha] = useState(hoy);
+  // Solo para la factura. Vacía = el mismo día de la emisión.
+  const [pagadaEl, setPagadaEl] = useState("");
+  const documento = nombreDocumento(emisor, tipo);
+  const prefijo = prefijoDocumento(emisor, tipo);
   const [paciente, setPaciente] = useState(pacienteInicial);
   const [cargando, setCargando] = useState(false);
   const [errorPaciente, setErrorPaciente] = useState<string | null>(null);
@@ -274,16 +287,18 @@ export function FacturaForm({
     setRenglones((rs) => rs.map((r) => (r.clave === clave ? { ...r, [campo]: valor } : r)));
 
   const datos = JSON.stringify({
+    tipo,
     emisor: emisor.clave,
     pacienteId: paciente?.id ?? null,
     fecha,
+    pagadaEl: tipo === "factura" ? pagadaEl || fecha : null,
     cliente,
     items: renglones.map(({ descripcion, fecha: f, cantidad, valorUnitario, sesionId }) => ({
       descripcion, fecha: f, cantidad: cantidad.replace(",", "."), valorUnitario: valorUnitario.replace(",", "."), sesionId,
     })),
     notas,
   });
-  const listo = cliente.nombre.trim().length >= 2 && renglones.length > 0 &&
+  const listo = Boolean(prefijo) && cliente.nombre.trim().length >= 2 && renglones.length > 0 &&
     renglones.every((r) => r.descripcion.trim() && numero(r.cantidad) > 0 && r.valorUnitario.trim() !== "" && numero(r.valorUnitario) >= 0);
 
   // Vista previa en vivo (solo en pantallas anchas): tras una pausa al escribir, un
@@ -306,7 +321,27 @@ export function FacturaForm({
         <input type="hidden" name="datos" value={datos} />
 
         <div className="panel">
-          <Seccion paso="01" titulo="Empresa que factura" ayuda="Define el idioma, la moneda, la numeración y los datos de pago del documento.">
+          <Seccion paso="01" titulo="Documento y empresa" ayuda="El tipo define si es un cobro o un pago ya recibido; la empresa, el idioma, la moneda y la numeración.">
+            <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Tipo de documento">
+              {TIPOS.map((x) => (
+                <label
+                  key={x.value}
+                  className={cn(
+                    "flex cursor-pointer items-start gap-3 rounded-lg border px-4 py-3.5 transition-colors",
+                    x.value === tipo ? "border-foreground bg-accent" : "border-input hover:bg-muted",
+                  )}
+                >
+                  <input
+                    type="radio" name="tipo" value={x.value} checked={x.value === tipo}
+                    onChange={() => setTipo(x.value)} className="accent-primary mt-0.5 size-[1.125rem]"
+                  />
+                  <span>
+                    <span className="block text-sm font-semibold">{x.titulo}</span>
+                    <span className="text-secondary-foreground block text-[0.8125rem]">{x.ayuda}</span>
+                  </span>
+                </label>
+              ))}
+            </div>
             <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Empresa que factura">
               {emisores.map((e) => (
                 <label
@@ -323,17 +358,34 @@ export function FacturaForm({
                   <span>
                     <span className="block text-sm font-semibold">{NOMBRE_PAIS[e.clave] ?? e.ciudad}</span>
                     <span className="text-secondary-foreground block text-[0.8125rem]">
-                      {e.nombreDocumento} · {e.moneda} · serie {e.prefijo}
+                      {nombreDocumento(e, tipo)} · {e.moneda} · serie {prefijoDocumento(e, tipo) ?? "sin configurar"}
                     </span>
                     <span className="text-muted-foreground block text-[0.8125rem]">{e.razonSocial}</span>
                   </span>
                 </label>
               ))}
             </div>
-            <div className="max-w-60 space-y-1.5">
-              <Label htmlFor="fecha">Fecha de emisión</Label>
-              <Input id="fecha" type="date" value={fecha} max={hoy} onChange={(e) => setFecha(e.target.value)} required />
+            <div className="flex flex-wrap gap-x-5 gap-y-4">
+              <div className="w-full max-w-60 space-y-1.5">
+                <Label htmlFor="fecha">Fecha de emisión</Label>
+                <Input id="fecha" type="date" value={fecha} max={hoy} onChange={(e) => setFecha(e.target.value)} required />
+              </div>
+              {tipo === "factura" && (
+                <div className="w-full max-w-60 space-y-1.5">
+                  <Label htmlFor="pagada-el">Fecha del pago</Label>
+                  <Input
+                    id="pagada-el" type="date" value={pagadaEl || fecha} max={hoy}
+                    onChange={(e) => setPagadaEl(e.target.value)} required
+                  />
+                </div>
+              )}
             </div>
+            {!prefijo && (
+              <p role="alert" className="text-destructive text-[0.8125rem]">
+                {NOMBRE_PAIS[emisor.clave] ?? emisor.razonSocial} no tiene configurado el recibo de pago. Hay que agregarla en
+                «datos/emisores.json» y ejecutar «npm run cargar:emisores».
+              </p>
+            )}
           </Seccion>
 
           <Seccion paso="02" titulo="Paciente" ayuda="Opcional: déjalo vacío si el cobro es a una empresa o a alguien que no es paciente.">
@@ -513,15 +565,17 @@ export function FacturaForm({
             </Button>
             <Dialog open={confirmar} onOpenChange={setConfirmar}>
               <DialogTrigger render={<Button type="button" disabled={!listo || emitiendo} />}>
-                Emitir {emisor.nombreDocumento.toLowerCase()}
+                Emitir {documento.toLowerCase()}
               </DialogTrigger>
               <DialogContent>
                 <DialogHeader>
-                  <DialogTitle>¿Emitir {emisor.nombreDocumento.toLowerCase()}?</DialogTitle>
+                  <DialogTitle>¿Emitir {documento.toLowerCase()}?</DialogTitle>
                   <DialogDescription>
                     A nombre de {cliente.nombre || "…"} por {dinero(total, emisor.moneda)} {emisor.moneda}. Tomará el siguiente
-                    número de {NOMBRE_PAIS[emisor.clave] ?? emisor.razonSocial} y ya no se podrá editar: solo marcar como
-                    pagada o anular.
+                    número de {documento.toLowerCase()} de {NOMBRE_PAIS[emisor.clave] ?? emisor.razonSocial}
+                    {tipo === "factura"
+                      ? ` y queda como pago recibido el ${fechaLarga(pagadaEl || fecha, "es")}, junto con las sesiones que cubre. Ya no se podrá editar: solo anular.`
+                      : " y ya no se podrá editar: solo marcar como pagada o anular."}
                   </DialogDescription>
                 </DialogHeader>
                 <DialogFooter>

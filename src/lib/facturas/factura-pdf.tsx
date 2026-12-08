@@ -1,7 +1,8 @@
 /**
- * Plantilla PDF de los documentos de cobro de Ser Elemental: una sola para la
- * factura de EE. UU. (inglés, USD) y la cuenta de cobro de Colombia (español,
- * COP). Cambian los datos y los textos; el diseño es el mismo.
+ * Plantilla PDF de los documentos de Ser Elemental: una sola para las dos
+ * empresas (EE. UU. en inglés y USD; Colombia en español y COP) y los dos tipos
+ * (cuenta de cobro: «Total a pagar» y datos bancarios; factura: «Total pagado»
+ * y la fecha del pago). Cambian los datos y los textos; el diseño es el mismo.
  *
  * Marca (tomada de ser-elemental.com): tipografías Josefin Sans y Rufina, rosa
  * #e9cabe, arena #d3af95, tinta casi negra.
@@ -9,7 +10,9 @@
 import path from "node:path";
 import { Document, Font, Image, Page, StyleSheet, Text, View, renderToBuffer } from "@react-pdf/renderer";
 import { pesosEnLetras } from "./letras";
-import { TEXTOS, dinero, fechaCorta, fechaLarga, totalFactura, type DatosFactura } from "./tipos";
+import {
+  TEXTOS, dinero, fechaCorta, fechaLarga, nombreDocumento, totalFactura, type DatosFactura,
+} from "./tipos";
 
 // ───────────────────────── Tipografías ─────────────────────────
 // Los archivos viven en `./fuentes` (ver su LEEME): son las tipografías de la
@@ -134,6 +137,16 @@ const logoPorDefecto = () => path.join(process.cwd(), "public", "marca", "logo-s
 export function FacturaPDF({ datos, logo = logoPorDefecto() }: { datos: DatosFactura; logo?: string }) {
   const { emisor, cliente, items } = datos;
   const t = TEXTOS[emisor.idioma];
+  // La factura es de un pago ya recibido: en lugar de «Total a pagar» y los datos
+  // bancarios, dice «Total pagado» y cuándo se pagó.
+  const pagada = datos.tipo === "factura";
+  const documento = nombreDocumento(emisor, datos.tipo);
+  const lineasPago: [string, string][] = pagada
+    ? [
+        ...(datos.pagadaEl ? [[t.pagadoEl, fechaLarga(datos.pagadaEl, emisor.idioma)] as [string, string]] : []),
+        ...(datos.cuentaCobro ? [[t.cuentaCobro, datos.cuentaCobro] as [string, string]] : []),
+      ]
+    : emisor.pago;
   const total = totalFactura(items);
   const conFecha = items.some((i) => i.fecha);
 
@@ -147,9 +160,9 @@ export function FacturaPDF({ datos, logo = logoPorDefecto() }: { datos: DatosFac
 
   return (
     <Document
-      title={`${emisor.nombreDocumento} ${datos.numero}`}
+      title={`${documento} ${datos.numero}`}
       author={emisor.razonSocial}
-      subject={`${emisor.nombreDocumento} ${datos.numero} · ${cliente.nombre}`}
+      subject={`${documento} ${datos.numero} · ${cliente.nombre}`}
       language={emisor.idioma}
     >
       <Page size="LETTER" style={s.pagina}>
@@ -163,7 +176,7 @@ export function FacturaPDF({ datos, logo = logoPorDefecto() }: { datos: DatosFac
               <Text style={s.lema}>{emisor.lema}</Text>
             </View>
             <View style={s.documento}>
-              <Text style={s.tipoDocumento}>{emisor.nombreDocumento}</Text>
+              <Text style={s.tipoDocumento}>{documento}</Text>
               <Text style={s.numero}>{datos.numero}</Text>
               <Text style={s.fecha}>
                 {t.fecha}: {fechaLarga(datos.fecha, emisor.idioma)}
@@ -175,12 +188,12 @@ export function FacturaPDF({ datos, logo = logoPorDefecto() }: { datos: DatosFac
 
           <View style={s.partes}>
             <View style={s.parte}>
-              <Text style={s.etiqueta}>{t.para}</Text>
+              <Text style={s.etiqueta}>{pagada ? t.paraPagado : t.para}</Text>
               <Text style={s.nombreParte}>{cliente.nombre}</Text>
               {lineasCliente.map((l) => <Text key={l} style={s.lineaParte}>{l}</Text>)}
             </View>
             <View style={s.parte}>
-              <Text style={s.etiqueta}>{t.de}</Text>
+              <Text style={s.etiqueta}>{pagada ? t.dePagado : t.de}</Text>
               <Text style={s.nombreParte}>{emisor.razonSocial}</Text>
               {lineasEmisor.map((l) => <Text key={l} style={s.lineaParte}>{l}</Text>)}
             </View>
@@ -212,7 +225,7 @@ export function FacturaPDF({ datos, logo = logoPorDefecto() }: { datos: DatosFac
           <View style={s.totales} wrap={false}>
             <View style={s.cajaTotal}>
               <View style={s.filaTotal}>
-                <Text style={s.etiquetaTotal}>{t.total}</Text>
+                <Text style={s.etiquetaTotal}>{pagada ? t.totalPagado : t.total}</Text>
                 <Text style={s.valorTotal}>
                   {dinero(total, emisor.moneda)} <Text style={s.moneda}>{emisor.moneda}</Text>
                 </Text>
@@ -234,8 +247,8 @@ export function FacturaPDF({ datos, logo = logoPorDefecto() }: { datos: DatosFac
 
           <View style={s.cierre} wrap={false}>
             <View style={s.pago}>
-              <Text style={s.etiqueta}>{t.pago}</Text>
-              {emisor.pago.map(([etiqueta, valor]) => (
+              {lineasPago.length > 0 && <Text style={s.etiqueta}>{pagada ? t.pagoRecibido : t.pago}</Text>}
+              {lineasPago.map(([etiqueta, valor]) => (
                 <View key={etiqueta} style={s.filaPago}>
                   <Text style={s.pagoEtiqueta}>{etiqueta}</Text>
                   <Text style={s.pagoValor}>{valor}</Text>

@@ -3,7 +3,9 @@
  * empresa guardados en la base (jsonb), y lo que envía el formulario.
  */
 import { z } from "zod";
-import type { ClienteFactura, DatosFactura, Emisor, ItemFactura } from "./tipos";
+import type { ClienteFactura, DatosFactura, Emisor, ItemFactura, TipoDocumento } from "./tipos";
+
+export const tipoDocumentoSchema = z.enum(["cuenta_cobro", "factura"]);
 
 const textoONull = z.preprocess(
   (v) => (typeof v === "string" ? v.trim() || null : (v ?? null)),
@@ -16,6 +18,7 @@ export const emisorSchema = z.object({
   moneda: z.enum(["COP", "USD"]),
   nombreDocumento: z.string().min(1),
   prefijo: z.string().regex(/^[A-Z]{1,6}$/),
+  factura: z.object({ nombreDocumento: z.string().min(1), prefijo: z.string().regex(/^[A-Z]{1,6}$/) }).nullish(),
   lema: z.string(),
   razonSocial: z.string().min(1),
   representante: z.string().min(1),
@@ -55,11 +58,17 @@ export const itemSchema = z.object({
   sesionId: z.preprocess((v) => (v === "" || v == null ? null : v), z.uuid().nullable()),
 });
 
+const fechaONull = (mensaje: string) =>
+  z.preprocess((v) => (v === "" || v == null ? null : v), z.string().regex(/^\d{4}-\d{2}-\d{2}$/, mensaje).nullable());
+
 /** Lo que envía «Nueva factura». */
 export const facturaNuevaSchema = z.object({
+  tipo: tipoDocumentoSchema.default("cuenta_cobro"),
   emisor: z.string().regex(/^[a-z]{2,10}$/, "Elige la empresa."),
   pacienteId: z.preprocess((v) => (v === "" || v == null ? null : v), z.uuid().nullable()),
   fecha: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Elige la fecha."),
+  /** Solo para la factura: cuándo se recibió el pago (si falta, la fecha de emisión). */
+  pagadaEl: fechaONull("Fecha de pago inválida."),
   cliente: clienteSchema,
   items: z.array(itemSchema).min(1, "Agrega al menos un renglón.").max(40),
   notas: z.preprocess(
@@ -85,11 +94,18 @@ const itemGuardadoSchema = z.object({
 });
 
 /** Una fila de `facturas` → lo que necesita el PDF. */
-export function facturaADatos(f: {
-  numero: string; fecha: string; cliente: unknown; emisor: unknown; items: unknown;
-  notas: string | null; estado: string;
-}): DatosFactura {
+export function facturaADatos(
+  f: {
+    numero: string; fecha: string; cliente: unknown; emisor: unknown; items: unknown;
+    notas: string | null; estado: string; tipo?: TipoDocumento; pagada_el?: string | null;
+  },
+  /** Número de la cuenta de cobro de la que salió, si es una factura generada desde una. */
+  cuentaCobro: string | null = null,
+): DatosFactura {
   return {
+    tipo: f.tipo ?? "cuenta_cobro",
+    pagadaEl: f.pagada_el ?? null,
+    cuentaCobro,
     numero: f.numero,
     fecha: f.fecha,
     emisor: leerEmisor(f.emisor),

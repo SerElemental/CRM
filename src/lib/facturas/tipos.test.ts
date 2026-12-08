@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { dinero, fechaCorta, fechaLarga, numeroFactura, totalFactura } from "./tipos";
+import {
+  dinero, fechaCorta, fechaLarga, nombreDocumento, numeroFactura, prefijoDocumento, totalFactura, type Emisor,
+} from "./tipos";
 
 describe("formato de facturas", () => {
   it("fechas en los dos idiomas", () => {
@@ -24,5 +26,18 @@ describe("formato de facturas", () => {
     ).toBe(200);
     expect(numeroFactura("INV", 2026, 1)).toBe("INV-2026-0001");
     expect(numeroFactura("CC", 2026, 123)).toBe("CC-2026-0123");
+  });
+
+  it("nombre y prefijo según el tipo de documento", () => {
+    const base = { nombreDocumento: "Invoice", prefijo: "INV", idioma: "en" } as Emisor;
+    const us = { ...base, factura: { nombreDocumento: "Receipt", prefijo: "REC" } };
+    expect(nombreDocumento(us)).toBe("Invoice");
+    expect(nombreDocumento(us, "factura")).toBe("Receipt");
+    expect(prefijoDocumento(us, "cuenta_cobro")).toBe("INV");
+    expect(prefijoDocumento(us, "factura")).toBe("REC");
+    // «Foto» antigua, sin datos de factura: el nombre cae al de su idioma y no hay prefijo.
+    expect(nombreDocumento(base, "factura")).toBe("Receipt");
+    expect(nombreDocumento({ ...base, idioma: "es" }, "factura")).toBe("Recibo de pago");
+    expect(prefijoDocumento(base, "factura")).toBeNull();
   });
 });

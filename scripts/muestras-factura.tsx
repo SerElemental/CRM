@@ -98,6 +98,43 @@ const muestras: { archivo: string; datos: DatosFactura }[] = [
       notas: "Orden de compra n.º 000. Centro de costo de ejemplo.",
     },
   },
+  {
+    // Pago ya recibido: «Receipt», con la fecha del pago en lugar de los datos bancarios.
+    archivo: "Muestra - Receipt EEUU.pdf",
+    datos: {
+      tipo: "factura",
+      numero: numeroFactura(us.factura?.prefijo ?? "REC", 2026, 1),
+      fecha: "2026-11-12",
+      pagadaEl: "2026-11-11",
+      cuentaCobro: numeroFactura(us.prefijo, 2026, 1),
+      emisor: us,
+      cliente: { nombre: "Jane Sample", email: "jane.sample@example.com", telefono: "+1 (555) 010-0199" },
+      items: [
+        { descripcion: "Human Development Consulting session", fecha: "2026-11-04", cantidad: 1, valorUnitario: 130 },
+        { descripcion: "Human Development Consulting session", fecha: "2026-11-11", cantidad: 1, valorUnitario: 130 },
+      ],
+    },
+  },
+  {
+    archivo: "Muestra - Recibo de pago Colombia.pdf",
+    datos: {
+      tipo: "factura",
+      numero: numeroFactura(co.factura?.prefijo ?? "RP", 2026, 1),
+      fecha: "2026-11-11",
+      pagadaEl: "2026-11-11",
+      emisor: co,
+      cliente: {
+        nombre: "Paciente de Ejemplo Restrepo",
+        identificacion: "C.C. 1.000.000.000",
+        email: "paciente@ejemplo.co",
+        telefono: "300 000 0000",
+      },
+      items: [
+        { descripcion: "Sesión de consulta psicológica", fecha: "2026-11-05", cantidad: 1, valorUnitario: 93000 },
+        { descripcion: "Sesión de consulta psicológica", fecha: "2026-11-11", cantidad: 1, valorUnitario: 93000 },
+      ],
+    },
+  },
 ];
 
 const salida = join(raiz, "..", "Muestras de facturas");

@@ -11,9 +11,9 @@ export const metadata: Metadata = { title: "Nueva factura" };
 export default async function NuevaFacturaPage({
   searchParams,
 }: {
-  searchParams: Promise<{ paciente?: string }>;
+  searchParams: Promise<{ paciente?: string; tipo?: string }>;
 }) {
-  const { paciente: pacienteId } = await searchParams;
+  const { paciente: pacienteId, tipo } = await searchParams;
   const supabase = await createClient();
 
   const [{ data: filas }, paciente] = await Promise.all([
@@ -41,7 +41,10 @@ export default async function NuevaFacturaPage({
           «npm run cargar:emisores».
         </p>
       ) : (
-        <FacturaForm emisores={emisores} hoy={hoyBogota()} pacienteInicial={paciente} />
+        <FacturaForm
+          emisores={emisores} hoy={hoyBogota()} pacienteInicial={paciente}
+          tipoInicial={tipo === "factura" ? "factura" : "cuenta_cobro"}
+        />
       )}
     </div>
   );

@@ -5,7 +5,7 @@ import { generarFacturaPDF } from "@/lib/facturas/factura-pdf";
 import { createClient } from "@/lib/supabase/server";
 
 /**
- * El PDF de una factura: `GET /facturas/<id>/pdf` lo muestra en el navegador y
+ * El PDF de un documento (cuenta de cobro o factura): `GET /facturas/<id>/pdf` lo muestra en el navegador y
  * `?descargar=1` lo baja. Se dibuja cada vez a partir de la «foto» guardada, así
  * que siempre sale igual.
  */
@@ -17,12 +17,15 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const supabase = await createClient();
   const { data: f } = await supabase
     .from("facturas")
-    .select("numero, fecha, cliente, emisor, items, notas, estado")
+    .select("numero, fecha, cliente, emisor, items, notas, estado, tipo, pagada_el, cuenta_cobro_id")
     .eq("id", id)
     .maybeSingle();
   if (!f) return new Response("La factura no existe.", { status: 404 });
 
-  const datos = facturaADatos(f);
+  const { data: cc } = f.cuenta_cobro_id
+    ? await supabase.from("facturas").select("numero").eq("id", f.cuenta_cobro_id).maybeSingle()
+    : { data: null };
+  const datos = facturaADatos(f, cc?.numero ?? null);
   const pdf = await generarFacturaPDF(datos);
 
   const nombre = `${f.numero} - ${datos.cliente.nombre}.pdf`;

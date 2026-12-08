@@ -1,4 +1,4 @@
-import type { FacturaEstado } from "@/lib/database.types";
+import type { FacturaEstado, FacturaTipo } from "@/lib/database.types";
 import type { Tono } from "@/lib/tono";
 
 export const FACTURA_ESTADOS: { value: FacturaEstado; label: string }[] = [
@@ -18,6 +18,17 @@ export const FACTURA_ESTADO_TONO: Record<FacturaEstado, Tono> = {
   emitida: "warning",
   pagada: "success",
   anulada: "outline",
+};
+
+/** Tipo de documento, como se nombra en la app (el PDF usa el nombre de cada empresa: Invoice, Receipt…). */
+export const FACTURA_TIPOS: { value: FacturaTipo; label: string }[] = [
+  { value: "cuenta_cobro", label: "Cuenta de cobro" },
+  { value: "factura", label: "Recibo de pago" },
+];
+
+export const FACTURA_TIPO_LABEL: Record<FacturaTipo, string> = {
+  cuenta_cobro: "Cuenta de cobro",
+  factura: "Recibo de pago",
 };
 
 /** Nombre corto de cada empresa, por su clave. */

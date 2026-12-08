@@ -5,9 +5,9 @@ import { ExternalLink, FileDown } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { Estado } from "@/components/ui/estado";
 import { formatearFecha, hoyBogota } from "@/lib/fecha";
-import { EMPRESA_LABEL, FACTURA_ESTADO_LABEL, FACTURA_ESTADO_TONO } from "@/lib/facturas/estados";
-import { facturaADatos } from "@/lib/facturas/esquema";
-import { dinero } from "@/lib/facturas/tipos";
+import { EMPRESA_LABEL, FACTURA_ESTADO_LABEL, FACTURA_ESTADO_TONO, FACTURA_TIPO_LABEL } from "@/lib/facturas/estados";
+import { facturaADatos, leerEmisor } from "@/lib/facturas/esquema";
+import { dinero, nombreDocumento } from "@/lib/facturas/tipos";
 import { createClient } from "@/lib/supabase/server";
 import { AccionesFactura } from "./acciones-factura";
 
@@ -28,7 +28,22 @@ export default async function FacturaPage({ params }: { params: Promise<{ id: st
   const { data: f } = await supabase.from("facturas").select("*").eq("id", id).maybeSingle();
   if (!f) notFound();
 
-  const datos = facturaADatos(f);
+  // Factura ↔ cuenta de cobro: de cuál salió esta factura, o qué factura vigente tiene esta cuenta.
+  const [{ data: origen }, { data: facturaDeCuenta }, { data: emisorActual }] = await Promise.all([
+    f.cuenta_cobro_id
+      ? supabase.from("facturas").select("id, numero").eq("id", f.cuenta_cobro_id).maybeSingle()
+      : Promise.resolve({ data: null }),
+    f.tipo === "cuenta_cobro"
+      ? supabase.from("facturas").select("id, numero").eq("cuenta_cobro_id", id).neq("estado", "anulada").maybeSingle()
+      : Promise.resolve({ data: null }),
+    supabase.from("emisores").select("datos").eq("clave", f.emisor_clave).maybeSingle(),
+  ]);
+  const datos = facturaADatos(f, origen?.numero ?? null);
+  const documento = nombreDocumento(datos.emisor, f.tipo);
+  // La factura que se generaría hoy lleva el nombre actual de la empresa (la «foto» puede ser anterior).
+  const nombreFactura = nombreDocumento(
+    emisorActual ? leerEmisor(emisorActual.datos) : datos.emisor, "factura",
+  );
   const [{ data: paciente }, { count: sesiones }] = await Promise.all([
     f.paciente_id
       ? supabase.from("pacientes").select("id, nombre_completo").eq("id", f.paciente_id).maybeSingle()
@@ -47,7 +62,10 @@ export default async function FacturaPage({ params }: { params: Promise<{ id: st
 
       <header className="flex flex-wrap items-end justify-between gap-5">
         <div className="space-y-1.5">
-          <p className="rotulo">{datos.emisor.nombreDocumento}</p>
+          <p className="rotulo">
+            {FACTURA_TIPO_LABEL[f.tipo]}
+            {documento.toLowerCase() !== FACTURA_TIPO_LABEL[f.tipo].toLowerCase() && ` · ${documento}`}
+          </p>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <h1 className="titulo tabular-nums">{f.numero}</h1>
             <Estado tono={FACTURA_ESTADO_TONO[f.estado]} className="border-border bg-card h-7 rounded-[5px] border px-2.5 text-[0.8125rem] font-medium">
@@ -59,7 +77,10 @@ export default async function FacturaPage({ params }: { params: Promise<{ id: st
           <a href={`${pdf}?descargar=1`} className={buttonVariants({ variant: "outline" })}>
             <FileDown /> Descargar PDF
           </a>
-          <AccionesFactura id={id} numero={f.numero} estado={f.estado} pacienteId={f.paciente_id} hoy={hoyBogota()} />
+          <AccionesFactura
+            id={id} numero={f.numero} tipo={f.tipo} estado={f.estado} pacienteId={f.paciente_id} hoy={hoyBogota()}
+            conFactura={Boolean(facturaDeCuenta)} nombreFactura={nombreFactura}
+          />
         </div>
       </header>
 
@@ -75,6 +96,7 @@ export default async function FacturaPage({ params }: { params: Promise<{ id: st
             </p>
           </div>
           <dl className="grid grid-cols-[7.5rem_minmax(0,1fr)] gap-x-3 gap-y-2.5 px-5 py-5 text-[0.84rem]">
+            <Dato label="Tipo">{FACTURA_TIPO_LABEL[f.tipo]}{f.tipo === "factura" && " · pago recibido"}</Dato>
             <Dato label="Fecha de emisión">{formatearFecha(f.fecha)}</Dato>
             <Dato label="Empresa">{EMPRESA_LABEL[f.emisor_clave] ?? f.emisor_clave} · {datos.emisor.razonSocial}</Dato>
             <Dato label="A nombre de">{datos.cliente.nombre}</Dato>
@@ -86,6 +108,16 @@ export default async function FacturaPage({ params }: { params: Promise<{ id: st
             </Dato>
             {(sesiones ?? 0) > 0 && <Dato label="Sesiones que cubre">{sesiones}</Dato>}
             {f.estado === "pagada" && <Dato label="Pagada el">{formatearFecha(f.pagada_el)}</Dato>}
+            {origen && (
+              <Dato label="Cuenta de cobro">
+                <Link href={`/facturas/${origen.id}`} className="enlace font-mono text-[0.8125rem]">{origen.numero}</Link>
+              </Dato>
+            )}
+            {facturaDeCuenta && (
+              <Dato label={FACTURA_TIPO_LABEL.factura}>
+                <Link href={`/facturas/${facturaDeCuenta.id}`} className="enlace font-mono text-[0.8125rem]">{facturaDeCuenta.numero}</Link>
+              </Dato>
+            )}
             {f.estado === "anulada" && (
               <>
                 <Dato label="Anulada el">{formatearFecha(f.anulada_el)}</Dato>
@@ -94,6 +126,11 @@ export default async function FacturaPage({ params }: { params: Promise<{ id: st
             )}
             {f.notas && <Dato label="Observaciones">{f.notas}</Dato>}
           </dl>
+          {facturaDeCuenta && (
+            <p className="text-muted-foreground border-border border-t px-5 py-4 text-[0.8125rem]">
+              Ya tiene recibo de pago: para quitarle el pago o anularla, anula primero {facturaDeCuenta.numero}.
+            </p>
+          )}
           {f.estado === "emitida" && (sesiones ?? 0) > 0 && (
             <p className="text-muted-foreground border-border border-t px-5 py-4 text-[0.8125rem]">
               Al marcarla como pagada, las sesiones que cubre quedan pagadas en la ficha.

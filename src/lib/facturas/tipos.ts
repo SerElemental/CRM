@@ -1,12 +1,15 @@
 /**
- * Datos de un documento de cobro (factura de EE. UU. o cuenta de cobro de
- * Colombia). El PDF se dibuja SOLO con lo que hay aquí: es la «foto» del
+ * Datos de un documento de cobro o de pago. Cada empresa emite dos tipos: el
+ * cobro pendiente («Cuenta de cobro» en Colombia, «Invoice» en EE. UU.) y el
+ * documento de un pago ya recibido («Recibo de pago» / «Receipt»). El PDF se dibuja SOLO con lo que hay aquí: es la «foto» del
  * documento en el momento de emitirlo, para que un cambio posterior en los datos
  * del paciente o de la empresa no altere documentos ya emitidos.
  */
 
 export type Idioma = "es" | "en";
 export type MonedaFactura = "COP" | "USD";
+/** `cuenta_cobro`: cobro pendiente. `factura`: pago ya recibido (nace pagada). */
+export type TipoDocumento = "cuenta_cobro" | "factura";
 
 /** Una de las dos empresas de Marcela. Sus datos viven en la base, no en el código. */
 export type Emisor = {
@@ -14,10 +17,12 @@ export type Emisor = {
   clave: string;
   idioma: Idioma;
   moneda: MonedaFactura;
-  /** «Invoice», «Cuenta de cobro». */
+  /** Nombre de la cuenta de cobro: «Invoice», «Cuenta de cobro». */
   nombreDocumento: string;
-  /** Prefijo del consecutivo: INV → INV-2026-0001. */
+  /** Prefijo del consecutivo de la cuenta de cobro: INV → INV-2026-0001. */
   prefijo: string;
+  /** Nombre y prefijo de la factura: «Receipt» (REC), «Recibo de pago» (RP). Falta en las «fotos» antiguas. */
+  factura?: { nombreDocumento: string; prefijo: string } | null;
   /** Frase bajo el logo. */
   lema: string;
   razonSocial: string;
@@ -56,6 +61,8 @@ export type ItemFactura = {
 };
 
 export type DatosFactura = {
+  /** Si falta, cuenta de cobro (todos los documentos anteriores lo son). */
+  tipo?: TipoDocumento;
   numero: string;
   /** Fecha de emisión, AAAA-MM-DD. */
   fecha: string;
@@ -63,6 +70,10 @@ export type DatosFactura = {
   cliente: ClienteFactura;
   items: ItemFactura[];
   notas?: string | null;
+  /** Fecha del pago (AAAA-MM-DD): la factura la muestra en lugar de los datos bancarios. */
+  pagadaEl?: string | null;
+  /** Número de la cuenta de cobro de la que salió la factura, si salió de una. */
+  cuentaCobro?: string | null;
   /** Sello cruzado sobre la página: documento anulado o vista previa antes de emitir. */
   sello?: "anulada" | "vista_previa" | null;
 };
@@ -85,6 +96,14 @@ export const TEXTOS: Record<Idioma, Record<string, string>> = {
     anulada: "Anulada",
     vista_previa: "Vista previa",
     sesion: "Sesión de consulta psicológica",
+    // Factura (pago ya recibido):
+    paraPagado: "Recibido de",
+    dePagado: "Emitido por",
+    totalPagado: "Total pagado",
+    pagoRecibido: "Pago recibido",
+    pagadoEl: "Fecha de pago",
+    cuentaCobro: "Cuenta de cobro",
+    estadoPagado: "Pagado",
   },
   en: {
     para: "Issued to",
@@ -103,8 +122,26 @@ export const TEXTOS: Record<Idioma, Record<string, string>> = {
     anulada: "Void",
     vista_previa: "Preview",
     sesion: "Human Development Consulting session",
+    paraPagado: "Received from",
+    dePagado: "Issued by",
+    totalPagado: "Amount paid",
+    pagoRecibido: "Payment received",
+    pagadoEl: "Payment date",
+    cuentaCobro: "Invoice",
+    estadoPagado: "Paid",
   },
 };
+
+/** Nombre que lleva el documento según su tipo: «Cuenta de cobro», «Recibo de pago», «Invoice», «Receipt». */
+export function nombreDocumento(emisor: Emisor, tipo: TipoDocumento = "cuenta_cobro"): string {
+  if (tipo === "factura") return emisor.factura?.nombreDocumento ?? (emisor.idioma === "en" ? "Receipt" : "Recibo de pago");
+  return emisor.nombreDocumento;
+}
+
+/** Prefijo del consecutivo según el tipo; null si la empresa no tiene configurada la factura. */
+export function prefijoDocumento(emisor: Emisor, tipo: TipoDocumento = "cuenta_cobro"): string | null {
+  return tipo === "factura" ? (emisor.factura?.prefijo ?? null) : emisor.prefijo;
+}
 
 const MESES_ES = [
   "enero", "febrero", "marzo", "abril", "mayo", "junio",

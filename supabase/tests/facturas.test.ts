@@ -36,8 +36,8 @@ beforeAll(async () => {
   await db.query("insert into public.profiles (id, nombre) values ($1, 'Marcela')", [staff]);
   await db.query(
     `insert into public.emisores (clave, datos) values
-       ('us', '{"prefijo":"INV","moneda":"USD","idioma":"en","razonSocial":"SER ELEMENTAL LLC"}'),
-       ('co', '{"prefijo":"CC","moneda":"COP","idioma":"es","razonSocial":"Ser Elemental"}')`,
+       ('us', '{"prefijo":"INV","moneda":"USD","idioma":"en","razonSocial":"SER ELEMENTAL LLC","factura":{"prefijo":"REC","nombreDocumento":"Receipt"}}'),
+       ('co', '{"prefijo":"CC","moneda":"COP","idioma":"es","razonSocial":"Ser Elemental","factura":{"prefijo":"RP","nombreDocumento":"Recibo de pago"}}')`,
   );
   // EE. UU. ya había emitido una factura a mano este año: se continúa desde ahí.
   await db.query("insert into public.factura_consecutivos (emisor_clave, anio, ultimo) values ('us', 2026, 1)");
@@ -227,5 +227,114 @@ describe("repositorio y permisos", () => {
     } finally {
       await db.exec("reset role");
     }
+  });
+});
+
+describe("cuenta de cobro o factura", () => {
+  /** Emite un documento del tipo dado (como el equipo) y devuelve su fila. */
+  async function emitirTipo(
+    emisor: string, tipo: string, fecha: string, items: unknown[],
+    sesiones: string[] = [], pagadaEl: string | null = null,
+  ) {
+    return como(db, staff, async () => {
+      const r = await uno<{ f: string }>(
+        "select public.emitir_factura($1, $2, $3, $4, $5, null, $6, $7, $8) as f",
+        [emisor, paciente, fecha, JSON.stringify({ nombre: "Cliente de Prueba" }), JSON.stringify(items), sesiones, tipo, pagadaEl],
+      );
+      return uno<Record<string, unknown>>(
+        "select id, tipo, numero, estado, pagada_el::text as pagada_el from public.facturas where id = $1", [r.f],
+      );
+    });
+  }
+
+  const sesion = (n: number) =>
+    id(
+      "insert into public.sesiones (paciente_id, numero, fecha, asistencia, pago) values ($1, $2, '2026-12-01', 'realizada', 'sin_pagar') returning id",
+      [paciente, n],
+    );
+  const pago = async (s: string) => (await uno<{ pago: string }>("select pago from public.sesiones where id = $1", [s])).pago;
+
+  it("los documentos de antes quedan como cuentas de cobro", async () => {
+    const r = await uno<{ n: number }>("select count(*)::int as n from public.facturas where tipo <> 'cuenta_cobro'");
+    expect(r.n).toBe(0);
+  });
+
+  it("la factura lleva su propia numeración por empresa y nace pagada", async () => {
+    expect(await emitirTipo("co", "factura", "2026-12-02", [ITEM(93000)], [], "2026-12-01")).toMatchObject({
+      tipo: "factura", numero: "RP-2026-0001", estado: "pagada", pagada_el: "2026-12-01",
+    });
+    // Sin fecha de pago, se toma la de la factura.
+    expect(await emitirTipo("us", "factura", "2026-12-02", [ITEM(130)])).toMatchObject({
+      numero: "REC-2026-0001", estado: "pagada", pagada_el: "2026-12-02",
+    });
+    // La cuenta de cobro sigue su propio consecutivo.
+    const cc = await emitirTipo("co", "cuenta_cobro", "2026-12-02", [ITEM(93000)]);
+    expect(cc).toMatchObject({ tipo: "cuenta_cobro", estado: "emitida", pagada_el: null });
+    expect(cc.numero).toMatch(/^CC-2026-00\d\d$/);
+    expect((await emitirTipo("co", "factura", "2026-12-03", [ITEM(1)])).numero).toBe("RP-2026-0002");
+  });
+
+  it("una factura deja pagadas sus sesiones; al anularla vuelven a «sin pagar»", async () => {
+    const s = await sesion(20);
+    const f = await emitirTipo("co", "factura", "2026-12-04", [ITEM(93000)], [s]);
+    expect(await pago(s)).toBe("pagada");
+    await como(db, staff, async () => {
+      await expect(db.query("select public.reabrir_factura($1)", [f.id])).rejects.toThrow(/cuenta de cobro pagada/);
+      await db.query("select public.anular_factura($1, 'Error')", [f.id]);
+    });
+    expect(await pago(s)).toBe("sin_pagar");
+  });
+
+  it("de una cuenta de cobro pagada sale una sola factura, y mientras exista la cuenta no se toca", async () => {
+    const s = await sesion(21);
+    const cc = await emitirTipo("us", "cuenta_cobro", "2026-12-05", [ITEM(130, 2)], [s]);
+    const facturar = () =>
+      como(db, staff, async () =>
+        (await uno<{ f: string }>("select public.facturar_cuenta_cobro($1, '2026-12-08') as f", [cc.id])).f,
+      );
+    await expect(facturar()).rejects.toThrow(/cuenta de cobro pagada/);
+    await como(db, staff, () => db.query("select public.marcar_factura_pagada($1, '2026-12-06')", [cc.id]));
+
+    const fid = await facturar();
+    expect(
+      await uno(
+        "select tipo, numero, estado, fecha::text, pagada_el::text, total::float as total, cuenta_cobro_id = $2 as ligada from public.facturas where id = $1",
+        [fid, cc.id],
+      ),
+    ).toEqual({
+      tipo: "factura", numero: "REC-2026-0002", estado: "pagada", fecha: "2026-12-08",
+      pagada_el: "2026-12-06", total: 260, ligada: true,
+    });
+    await expect(facturar()).rejects.toThrow(/ya tiene la factura REC-2026-0002/);
+    await como(db, staff, async () => {
+      await expect(db.query("select public.reabrir_factura($1)", [cc.id])).rejects.toThrow(/Anula primero la factura/);
+      await expect(db.query("select public.anular_factura($1, 'x')", [cc.id])).rejects.toThrow(/Anula primero la factura/);
+    });
+    expect(await pago(s)).toBe("pagada");
+
+    // Sin filtro de tipo, el dinero de la cuenta de cobro no se suma dos veces.
+    const totales = (tipo: string | null) =>
+      como(db, staff, async () =>
+        (await db.query<{ cantidad: number; total: number }>(
+          "select cantidad, total::float as total from public.facturas_totales('2026-12-05', '2026-12-08', 'us', null, null, null, $1)",
+          [tipo],
+        )).rows,
+      );
+    expect(await totales(null)).toEqual([{ cantidad: 1, total: 260 }]);
+    expect(await totales("factura")).toEqual([{ cantidad: 1, total: 260 }]);
+    expect(await totales("cuenta_cobro")).toEqual([{ cantidad: 1, total: 260 }]);
+
+    // Anulada la factura, la cuenta de cobro se puede volver a facturar.
+    await como(db, staff, () => db.query("select public.anular_factura($1, 'Fecha equivocada')", [fid]));
+    expect(await facturar()).toBeTruthy();
+  });
+
+  it("una factura no puede quedar «emitida» ni el equipo puede saltarse las funciones", async () => {
+    await expect(
+      db.query("update public.facturas set estado = 'emitida', pagada_el = null where tipo = 'factura'"),
+    ).rejects.toThrow(/facturas_factura_nace_pagada/);
+    await como(db, intruso, async () => {
+      await expect(db.query("select public.facturar_cuenta_cobro(gen_random_uuid())")).rejects.toThrow(/Sin acceso/);
+    });
   });
 });

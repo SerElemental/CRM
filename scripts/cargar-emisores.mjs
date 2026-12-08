@@ -5,9 +5,12 @@
  *   npm run cargar:emisores
  *
  * Lee `datos/emisores.json`, que NO se versiona porque trae cuentas bancarias.
+ * Cada empresa trae el nombre y prefijo de su cuenta de cobro (`nombreDocumento`,
+ * `prefijo`) y de su factura (`factura`: { nombreDocumento, prefijo }).
  * Cada empresa puede traer `consecutivos` para continuar una numeración que ya
  * venía de antes: { "2026": 1 } significa «el último número usado en 2026 fue
- * el 1», así la siguiente factura será la 0002. Un consecutivo nunca se baja.
+ * el 1», así la siguiente será la 0002 (son los de la cuenta de cobro). Un
+ * consecutivo nunca se baja.
  */
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -53,6 +56,7 @@ for (const [i, entrada] of crudo.entries()) {
       }
     }
   }
-  console.log(`✓ ${datos.clave} · ${datos.razonSocial} · ${datos.nombreDocumento} (${datos.prefijo}, ${datos.moneda})`);
+  const factura = datos.factura ? ` / ${datos.factura.nombreDocumento} (${datos.factura.prefijo})` : " / sin factura";
+  console.log(`✓ ${datos.clave} · ${datos.razonSocial} · ${datos.nombreDocumento} (${datos.prefijo})${factura} · ${datos.moneda}`);
 }
 console.log("\n✅ Empresas cargadas.");
