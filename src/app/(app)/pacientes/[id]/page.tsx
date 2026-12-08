@@ -189,7 +189,17 @@ export default async function FichaPacientePage({ params }: { params: Promise<{ 
             <Dato label="Teléfono">
               {p.telefono && <a href={`tel:${p.telefono.replace(/[^\d+]/g, "")}`} className="enlace">{p.telefono}</a>}
             </Dato>
-            <Dato label="Correo">{p.email && <a href={`mailto:${p.email}`} className="enlace">{p.email}</a>}</Dato>
+            <Dato label="Correo">
+              {p.email && (
+                // Abre un mensaje nuevo en Gmail (en otra pestaña) ya dirigido al paciente.
+                <a
+                  href={`https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(p.email)}`}
+                  target="_blank" rel="noopener noreferrer" title="Escribirle desde Gmail" className="enlace break-all"
+                >
+                  {p.email}
+                </a>
+              )}
+            </Dato>
             <Dato label="Documento">{p.documento}</Dato>
             <Dato label="País">{p.pais}</Dato>
             <Dato label="WhatsApp">{p.grupo_whatsapp ?? "Sin grupo"}</Dato>
