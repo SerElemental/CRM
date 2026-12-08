@@ -4,15 +4,15 @@ import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Search, Tag } from "lucide-react";
 import { Input } from "@/components/ui/input";
-import { ESTADOS_HERRAMIENTA, iconoTipo, sinTildes } from "@/lib/herramientas";
+import { iconoTipo, sinTildes } from "@/lib/herramientas";
 import { cn } from "@/lib/utils";
 
-export type FiltrosHerramienta = { q: string; tema: string; tipo: string; estado: string };
+export type FiltrosHerramienta = { q: string; tema: string; tipo: string };
 export type TemaConteo = { tema: string; total: number };
 /** Lo mínimo de cada herramienta para sugerirla mientras se escribe. */
 export type HerramientaIndice = { id: string; titulo: string; tipo: string | null; temas: string[]; autores: string[] };
 
-const VACIOS: FiltrosHerramienta = { q: "", tema: "", tipo: "", estado: "" };
+const VACIOS: FiltrosHerramienta = { q: "", tema: "", tipo: "" };
 
 function aUrl(f: FiltrosHerramienta) {
   const p = new URLSearchParams();
@@ -117,7 +117,7 @@ export function FiltrosHerramientas({
     }
   };
 
-  const hay = Boolean(activos.q || activos.tema || activos.tipo || activos.estado);
+  const hay = Boolean(activos.q || activos.tema || activos.tipo);
   const temaFueraDeLista = activos.tema && !temas.some((t) => t.tema === activos.tema);
 
   return (
@@ -200,12 +200,13 @@ export function FiltrosHerramientas({
           {tipos.map((t) => <option key={t} value={t}>{t}</option>)}
         </select>
         <select
-          value={activos.estado} aria-label="Estado" className="control sm:w-44"
-          onChange={(e) => ir({ ...activos, estado: e.target.value })}
+          value={activos.tema} aria-label="Tema" className="control sm:w-52"
+          onChange={(e) => ir({ ...activos, tema: e.target.value })}
         >
-          <option value="">Cualquier estado</option>
-          {ESTADOS_HERRAMIENTA.map((e) => <option key={e.value} value={e.value}>{e.label}</option>)}
-          <option value="sin_estado">Sin estado</option>
+          <option value="">Todos los temas</option>
+          {[...temas, ...(temaFueraDeLista ? [{ tema: activos.tema, total: 0 }] : [])].map((t) => (
+            <option key={t.tema} value={t.tema}>{t.tema} ({t.total})</option>
+          ))}
         </select>
         {hay && (
           <button
@@ -218,37 +219,6 @@ export function FiltrosHerramientas({
         )}
       </div>
 
-      {(temas.length > 0 || temaFueraDeLista) && (
-        <div role="group" aria-label="Filtrar por tema" className="flex flex-wrap items-center gap-1.5">
-          <span className="rotulo mr-1">Temas</span>
-          <button
-            type="button" aria-pressed={!activos.tema}
-            onClick={() => ir({ ...activos, tema: "" })}
-            className={cn(
-              "h-8 rounded-full border px-3 text-[0.8125rem] font-medium transition-colors",
-              !activos.tema ? "bg-primary text-primary-foreground border-transparent" : "border-input bg-card hover:bg-muted",
-            )}
-          >
-            Todos
-          </button>
-          {[...temas, ...(temaFueraDeLista ? [{ tema: activos.tema, total: 0 }] : [])].map((t) => {
-            const activo = activos.tema === t.tema;
-            return (
-              <button
-                key={t.tema} type="button" aria-pressed={activo}
-                onClick={() => ir({ ...activos, tema: activo ? "" : t.tema })}
-                className={cn(
-                  "inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[0.8125rem] font-medium transition-colors",
-                  activo ? "bg-primary text-primary-foreground border-transparent" : "border-input bg-card hover:bg-muted",
-                )}
-              >
-                {t.tema}
-                <span className={cn("text-xs", activo ? "opacity-75" : "text-muted-foreground")}>{t.total}</span>
-              </button>
-            );
-          })}
-        </div>
-      )}
     </section>
   );
 }

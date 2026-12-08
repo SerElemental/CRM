@@ -3,7 +3,6 @@ import Link from "next/link";
 import { FileText, Link2, Quote, Wrench } from "lucide-react";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Estado } from "@/components/ui/estado";
-import type { HerramientaEstado } from "@/lib/database.types";
 import {
   ESTADO_HERRAMIENTA_LABEL, ESTADO_HERRAMIENTA_TONO, iconoTipo, idYoutube,
 } from "@/lib/herramientas";
@@ -15,7 +14,6 @@ import { NuevaHerramienta } from "./nueva-herramienta";
 
 export const metadata: Metadata = { title: "Herramientas" };
 
-const ESTADOS = ["sin_empezar", "en_curso", "finalizado", "sin_estado"];
 const uno = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
 
 export default async function HerramientasPage({
@@ -28,7 +26,6 @@ export default async function HerramientasPage({
     q: uno(sp.q).trim().slice(0, 100),
     tema: uno(sp.tema).trim().slice(0, 120),
     tipo: uno(sp.tipo).trim().slice(0, 60),
-    estado: ESTADOS.includes(uno(sp.estado)) ? uno(sp.estado) : "",
   };
 
   const supabase = await createClient();
@@ -42,8 +39,6 @@ export default async function HerramientasPage({
   }
   if (filtros.tema) consulta = consulta.contains("temas", [filtros.tema]);
   if (filtros.tipo) consulta = consulta.eq("tipo", filtros.tipo);
-  if (filtros.estado === "sin_estado") consulta = consulta.is("estado", null);
-  else if (filtros.estado) consulta = consulta.eq("estado", filtros.estado as HerramientaEstado);
 
   const [resultado, total, todas, temasConteo] = await Promise.all([
     consulta.order("titulo").range(0, 999),
@@ -64,7 +59,7 @@ export default async function HerramientasPage({
   const indice = todas.data ?? [];
   const tipos = [...new Set(indice.map((t) => t.tipo).filter((t): t is string => Boolean(t)))].sort((a, b) => a.localeCompare(b, "es"));
   const temas = (temasConteo.data ?? []).sort((a, b) => a.tema.localeCompare(b.tema, "es"));
-  const filtrado = Boolean(filtros.q || filtros.tema || filtros.tipo || filtros.estado);
+  const filtrado = Boolean(filtros.q || filtros.tema || filtros.tipo);
 
   return (
     <div className="space-y-6">
