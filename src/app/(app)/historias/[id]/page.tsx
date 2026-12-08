@@ -12,6 +12,7 @@ import { formatearFecha, hoyBogota } from "@/lib/fecha";
 import {
   IDENTIFICACION, SECCIONES, formatearFechaHora, numeroHistoria, rangosDeSesiones, textoEdad,
 } from "@/lib/historias";
+import { textoPlano } from "@/lib/historias/texto-enriquecido";
 import { ESTADO_LABEL, ESTADO_TONO } from "@/lib/pacientes";
 import { createClient } from "@/lib/supabase/server";
 import { cn } from "@/lib/utils";
@@ -101,7 +102,7 @@ export default async function HistoriaPage({
   const borradores = notas.filter((n) => n.estado === "borrador" && !(enRevision && n.origen === "word"));
   const losObjetivos = objetivos ?? [];
   const trabajados = losObjetivos.filter((o) => o.estado === "trabajado").length;
-  const proxima = notas.map((n) => n.campos?.proxima?.trim()).find(Boolean);
+  const proxima = notas.map((n) => textoPlano(n.campos?.proxima ?? "").trim()).find(Boolean);
   const edad = textoEdad(h);
   const fechas = notas.map((n) => n.fecha).filter((f): f is string => Boolean(f)).sort();
   const vacias = SECCIONES.filter((s) => !h[s.campo]?.trim()).length;

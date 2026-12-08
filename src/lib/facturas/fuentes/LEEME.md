@@ -5,6 +5,7 @@ Son las tipografías de la marca Ser Elemental, las mismas del sitio web:
 | Archivo | Tipografía | Uso en el PDF |
 |---|---|---|
 | `josefin-sans-{300,400,600,700}.ttf` | Josefin Sans | Texto, etiquetas y cifras |
+| `josefin-sans-{300,700}-italic.ttf` | Josefin Sans cursiva | Cursivas de las notas de sesión (PDF de la historia clínica) |
 | `rufina-{400,700}.ttf` | Rufina | Nombres del cliente y de la empresa |
 | `mrs-saint-delafield-400.ttf` | Mrs Saint Delafield | Rúbrica |
 

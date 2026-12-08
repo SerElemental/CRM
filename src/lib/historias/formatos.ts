@@ -1,11 +1,13 @@
 import type { HistoriaNota, NotaFormato } from "@/lib/database.types";
+import { textoPlano } from "./texto-enriquecido";
 
 export type CampoNota = { clave: string; label: string; filas: number };
 
 /**
  * Formatos de la nota de sesión. «Ser Elemental» es el que Marcela ya usaba en
  * Word; SOAP y DAP son los habituales del software clínico. Los textos se
- * guardan en `historia_notas.campos`, una clave por campo.
+ * guardan en `historia_notas.campos`, una clave por campo, con las marcas de
+ * formato de `texto-enriquecido.ts`.
  */
 export const FORMATOS: Record<NotaFormato, { label: string; campos: CampoNota[] }> = {
   ser_elemental: {
@@ -58,7 +60,7 @@ export function camposEscritos(nota: Pick<HistoriaNota, "formato" | "campos">): 
     .filter((c) => c.texto);
 }
 
-/** Todo el texto de una nota en una sola cadena, para buscar. */
+/** Todo el texto de una nota en una sola cadena, sin marcas de formato, para buscar. */
 export function textoDeNota(nota: Pick<HistoriaNota, "formato" | "campos">): string {
-  return camposEscritos(nota).map((c) => c.texto).join(" ");
+  return camposEscritos(nota).map((c) => textoPlano(c.texto)).join(" ");
 }

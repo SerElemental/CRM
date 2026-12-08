@@ -51,9 +51,10 @@ function leer(archivo: string) {
 }
 
 describe("tipografías de las facturas", () => {
-  it("están las siete que usa la plantilla", () => {
+  it("están las nueve que usan las plantillas", () => {
     expect(fuentes.sort()).toEqual([
-      "josefin-sans-300.ttf", "josefin-sans-400.ttf", "josefin-sans-600.ttf", "josefin-sans-700.ttf",
+      "josefin-sans-300-italic.ttf", "josefin-sans-300.ttf", "josefin-sans-400.ttf", "josefin-sans-600.ttf",
+      "josefin-sans-700-italic.ttf", "josefin-sans-700.ttf",
       "mrs-saint-delafield-400.ttf", "rufina-400.ttf", "rufina-700.ttf",
     ]);
   });

@@ -10,6 +10,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Segmentado } from "@/components/ui/segmentado";
+import { EditorTextoNota } from "@/components/editor-texto-nota";
 import type { HistoriaNota, NotaFormato } from "@/lib/database.types";
 import { formatearFecha } from "@/lib/fecha";
 import { FORMATOS, LISTA_FORMATOS } from "@/lib/historias/formatos";
@@ -179,11 +180,11 @@ export function EditorNota({
             </div>
             {formato.campos.map((c) => (
               <div key={c.clave} className="space-y-1.5">
-                <Label htmlFor={`nota-${c.clave}`}>{c.label}</Label>
-                <textarea
-                  id={`nota-${c.clave}`} rows={c.filas} className="control leading-relaxed"
-                  value={datos.campos[c.clave] ?? ""}
-                  onChange={(e) => cambiar({ campos: { ...datos.campos, [c.clave]: e.target.value } })}
+                <p id={`nota-${c.clave}`} className="text-sm leading-none font-medium">{c.label}</p>
+                <EditorTextoNota
+                  etiquetaId={`nota-${c.clave}`} filas={c.filas}
+                  valor={datos.campos[c.clave] ?? ""}
+                  onChange={(texto) => cambiar({ campos: { ...datos.campos, [c.clave]: texto } })}
                   onBlur={() => void auto.guardarYa()}
                 />
               </div>

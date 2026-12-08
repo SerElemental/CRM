@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
+import { TextoNota } from "@/components/texto-nota";
 import { Estado } from "@/components/ui/estado";
 import type { HistoriaNota } from "@/lib/database.types";
 import { formatearFecha, hoyBogota } from "@/lib/fecha";
@@ -64,7 +65,7 @@ export default async function NotaPage({ params }: { params: Promise<{ id: strin
             {camposEscritos(anterior).filter((c) => c.clave !== "desarrollo").map((c) => (
               <div key={c.clave}>
                 <p className="text-muted-foreground text-[0.8125rem]">{c.clave === "proxima" ? "Se acordó para hoy" : c.clave === "tarea" ? "Quedó de tarea" : c.label}</p>
-                <p className="text-secondary-foreground whitespace-pre-line">{c.texto}</p>
+                <TextoNota texto={c.texto} className="text-secondary-foreground" />
               </div>
             ))}
             <Link href={`/historias/${id}?vista=evolucion`} className="enlace inline-block text-[0.84rem]">Ver toda la evolución</Link>

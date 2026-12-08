@@ -7,6 +7,7 @@ import path from "node:path";
 import { Document, Font, Image, Page, StyleSheet, Text, View, renderToBuffer } from "@react-pdf/renderer";
 import type { NotaFormato, ObjetivoEstado } from "@/lib/database.types";
 import { camposEscritos } from "./formatos";
+import { analizar, type Bloque, type Tramo } from "./texto-enriquecido";
 import { OBJETIVO_LABEL, SECCIONES, type CampoSeccion } from "./index";
 
 // Mismas tipografías que las facturas (ver `lib/facturas/fuentes/LEEME.md`).
@@ -15,9 +16,11 @@ Font.register({
   family: "Josefin Sans",
   fonts: [
     { src: fuente("josefin-sans-300.ttf"), fontWeight: 300 },
+    { src: fuente("josefin-sans-300-italic.ttf"), fontWeight: 300, fontStyle: "italic" },
     { src: fuente("josefin-sans-400.ttf"), fontWeight: 400 },
     { src: fuente("josefin-sans-600.ttf"), fontWeight: 600 },
     { src: fuente("josefin-sans-700.ttf"), fontWeight: 700 },
+    { src: fuente("josefin-sans-700-italic.ttf"), fontWeight: 700, fontStyle: "italic" },
   ],
 });
 Font.register({
@@ -89,6 +92,10 @@ const s = StyleSheet.create({
   campo: { flexDirection: "row", marginTop: 6, paddingHorizontal: 10 },
   campoEtiqueta: { width: 104, fontSize: 8, fontWeight: 700, letterSpacing: 1.2, lineHeight: 1.5, color: C.terracota, textTransform: "uppercase", paddingTop: 1.5 },
   campoTexto: { flex: 1, fontSize: 10, lineHeight: 1.5 },
+  campoBloques: { flex: 1 },
+  vineta: { flexDirection: "row" },
+  vinetaSigno: { width: 14, fontSize: 10, lineHeight: 1.5, color: C.gris },
+  vinetaTexto: { flex: 1 },
   adenda: { marginTop: 7, marginHorizontal: 10, paddingVertical: 6, paddingHorizontal: 9, borderLeftWidth: 2, borderLeftColor: C.arena, backgroundColor: "#fbf6f3" },
   adendaTitulo: { fontSize: 8.5, lineHeight: 1.5, fontWeight: 700, marginBottom: 1 },
   firma: { marginTop: 6, paddingHorizontal: 10, fontSize: 8.5, lineHeight: 1.5, color: C.gris },
@@ -99,6 +106,41 @@ const s = StyleSheet.create({
   pieDerecha: { position: "absolute", left: MARGEN, right: MARGEN, bottom: 21, fontSize: 8.5, color: C.gris, textAlign: "right" },
   pieFranja: { position: "absolute", left: 0, right: 0, bottom: 0, height: 10, backgroundColor: C.rosa },
 });
+
+/** Negrita, cursiva y subrayado de un párrafo de la nota. */
+function TramosPDF({ tramos }: { tramos: Tramo[] }) {
+  if (!tramos.length) return " ";
+  return tramos.map((t, i) => (
+    <Text
+      key={i}
+      style={{
+        ...(t.marcas.includes("negrita") ? { fontWeight: 700 } : {}),
+        ...(t.marcas.includes("cursiva") ? { fontStyle: "italic" } : {}),
+        ...(t.marcas.includes("subrayado") ? { textDecoration: "underline" } : {}),
+      }}
+    >
+      {t.texto}
+    </Text>
+  ));
+}
+
+/** Un campo de la nota con su formato: párrafos, viñetas y listas numeradas. */
+function BloquesPDF({ bloques }: { bloques: Bloque[] }) {
+  return bloques.map((b, i) =>
+    b.tipo === "parrafo" ? (
+      <Text key={i} style={s.texto}><TramosPDF tramos={b.tramos} /></Text>
+    ) : (
+      <View key={i}>
+        {b.items.map((item, j) => (
+          <View key={j} style={s.vineta}>
+            <Text style={s.vinetaSigno}>{b.ordenada ? `${b.inicio + j}.` : "•"}</Text>
+            <View style={s.vinetaTexto}><BloquesPDF bloques={item} /></View>
+          </View>
+        ))}
+      </View>
+    ),
+  );
+}
 
 export type NotaPDF = {
   numero: number;
@@ -246,7 +288,7 @@ export function HistoriaPDF({ datos, logo = logoPorDefecto() }: { datos: DatosHi
                 {camposEscritos(n).map((c) => (
                   <View key={c.clave} style={s.campo}>
                     <Text style={s.campoEtiqueta}>{c.label}</Text>
-                    <Text style={s.campoTexto}>{c.texto}</Text>
+                    <View style={s.campoBloques}><BloquesPDF bloques={analizar(c.texto)} /></View>
                   </View>
                 ))}
                 {n.objetivos.length > 0 && (

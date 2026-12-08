@@ -180,6 +180,43 @@
   textarea.control {
     @apply h-auto min-h-20 py-2.5;
   }
+
+  /* Texto con formato de las notas de sesión (vista y editor). */
+  .texto-nota {
+    @apply leading-relaxed break-words;
+  }
+  .texto-nota p {
+    @apply min-h-[1lh];
+  }
+  .texto-nota ul {
+    @apply list-disc pl-[1.35em];
+  }
+  .texto-nota ol {
+    @apply list-decimal pl-[1.6em];
+  }
+  .texto-nota ul ul {
+    @apply list-[circle];
+  }
+  .texto-nota li {
+    @apply pl-0.5 marker:text-muted-foreground;
+  }
+  .texto-nota strong {
+    @apply text-foreground font-semibold;
+  }
+  .texto-nota u {
+    @apply underline-offset-2;
+  }
+
+  /* Editor de un campo de la nota: barra de formato y texto en un solo control. */
+  .editor-nota {
+    @apply border-input bg-card w-full min-w-0 overflow-hidden rounded-lg border transition-[box-shadow,border-color];
+  }
+  .editor-nota:focus-within {
+    @apply border-ring ring-ring/50 ring-3;
+  }
+  .editor-nota .ProseMirror {
+    @apply px-3 py-2.5 text-base outline-none md:text-sm;
+  }
 }
 
 /* iOS Safari: un <input type="date"> ignora el ancho del contenedor. */

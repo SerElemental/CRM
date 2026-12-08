@@ -9,6 +9,7 @@ import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger,
 } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/empty-state";
+import { TextoNota } from "@/components/texto-nota";
 import { Input } from "@/components/ui/input";
 import type { HistoriaAdenda, HistoriaNota } from "@/lib/database.types";
 import { formatearFecha } from "@/lib/fecha";
@@ -164,7 +165,7 @@ export function Evolucion({
                 {campos.map((c) => (
                   <div key={c.clave} className="contents">
                     <dt className="text-muted-foreground text-[0.8125rem] sm:pt-0.5">{c.label}</dt>
-                    <dd className="text-secondary-foreground max-w-[70ch] leading-relaxed whitespace-pre-line">{c.texto}</dd>
+                    <dd className="text-secondary-foreground max-w-[70ch]"><TextoNota texto={c.texto} /></dd>
                   </div>
                 ))}
               </dl>
