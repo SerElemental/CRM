@@ -1,4 +1,4 @@
-import { ClipboardList, House, ReceiptText, Users, type LucideIcon } from "lucide-react";
+import { ClipboardList, House, ReceiptText, Users, Wrench, type LucideIcon } from "lucide-react";
 
 /** `corto` es el nombre que cabe en la barra inferior del móvil. */
 export type NavItem = { href: string; label: string; corto?: string; icon: LucideIcon };
@@ -9,4 +9,5 @@ export const NAV: NavItem[] = [
   { href: "/pacientes", label: "Pacientes", icon: Users },
   { href: "/historias", label: "Historias clínicas", corto: "Historias", icon: ClipboardList },
   { href: "/facturas", label: "Facturas", icon: ReceiptText },
+  { href: "/herramientas", label: "Herramientas", icon: Wrench },
 ];
