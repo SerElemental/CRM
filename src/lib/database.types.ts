@@ -343,6 +343,16 @@ export type Cita = {
   updated_at: string;
 };
 
+export type SuscripcionPush = {
+  id: string;
+  perfil_id: string;
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+  dispositivo: string | null;
+  created_at: string;
+};
+
 /** Vista `citas_agenda`: la cita con el nombre y contacto del paciente. */
 export type CitaAgenda = Cita & {
   paciente_nombre: string;
@@ -385,6 +395,7 @@ export type Database = {
       herramienta_archivos: Tabla<HerramientaArchivo, "id" | "tipo" | "tamano" | "subido_por" | "created_at">;
       herramienta_extractos: Tabla<HerramientaExtracto, "id" | "posicion" | "tipo" | "contenido" | "created_at" | "updated_at">;
       citas: Tabla<Cita, Exclude<keyof Cita, "paciente_id" | "inicio" | "fin">>;
+      suscripciones_push: Tabla<SuscripcionPush, "id" | "perfil_id" | "dispositivo" | "created_at">;
     };
     Views: {
       pacientes_listado: { Row: PacienteListado; Relationships: [] };
@@ -445,6 +456,11 @@ export type Database = {
       firmar_nota: { Args: { p_nota: string; p_pago?: SesionPago | null }; Returns: undefined };
       confirmar_importacion: { Args: { p_paciente: string }; Returns: undefined };
       registrar_exportacion: { Args: { p_paciente: string; p_detalle: string }; Returns: undefined };
+      suscripciones_push_destino: {
+        Args: Record<string, never>;
+        Returns: { endpoint: string; p256dh: string; auth: string }[];
+      };
+      eliminar_suscripcion_push: { Args: { p_endpoint: string }; Returns: undefined };
     };
     Enums: {
       moneda: Moneda;

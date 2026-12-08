@@ -9,6 +9,7 @@ import {
 import type { CitaAgenda } from "@/lib/database.types";
 import { createClient } from "@/lib/supabase/server";
 import { cn } from "@/lib/utils";
+import { AvisosPush } from "./avisos-push";
 import { CitaDialogo } from "./cita-dialogo";
 
 export const metadata: Metadata = { title: "Agenda" };
@@ -105,6 +106,8 @@ export default async function AgendaPage({
           <Plus strokeWidth={2.2} /> Agendar cita
         </CitaDialogo>
       </div>
+
+      <AvisosPush />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">

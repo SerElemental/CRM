@@ -46,7 +46,9 @@ Vercel no tiene acceso al repositorio de GitHub, así que **no se publica solo a
 npm run desplegar            # compila en Vercel y publica a producción
 ```
 
-En Vercel solo están las dos variables públicas (`NEXT_PUBLIC_SUPABASE_URL` y `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`). La service key y el token de acceso **no** se suben: solo los usan los scripts locales. El archivo `.vercelignore` deja por fuera llaves, datos y pruebas.
+En Vercel están las dos variables públicas de Supabase (`NEXT_PUBLIC_SUPABASE_URL` y `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`) y las dos llaves de las notificaciones push (`NEXT_PUBLIC_VAPID_PUBLIC_KEY` y la secreta `VAPID_PRIVATE_KEY`, que solo usa el servidor). La service key y el token de acceso **no** se suben: solo los usan los scripts locales. El archivo `.vercelignore` deja por fuera llaves, datos y pruebas.
+
+La llave pública de las notificaciones se incrusta al compilar: si se cambia en Vercel, hay que volver a publicar. Si se cambia el par de llaves, los dispositivos inscritos dejan de recibir avisos y hay que volver a activarlos.
 
 Se intentó enlazar el repositorio (la app de Vercel está instalada en la cuenta SerElemental de GitHub, solo para este repositorio), pero Vercel no admite como origen la cuenta personal de otra persona. Si algún día hace falta que se publique solo, la vía es un flujo de GitHub Actions con un token de Vercel guardado como secreto `VERCEL_TOKEN`.
 
@@ -64,6 +66,8 @@ Se intentó enlazar el repositorio (la app de Vercel está instalada en la cuent
 
 - `src/app/(app)/pacientes/` — listado, ficha (`[id]`), alta y edición. Cada escritura pasa por una Server Action que vuelve a exigir sesión.
 - `src/app/(app)/facturas/` — repositorio con filtros, nueva factura, detalle y la ruta que genera el PDF.
+- `src/app/(app)/agenda/` — agenda semanal en la hora de Marcela (Este de EE. UU.), citas con la zona horaria del paciente y el panel para activar los avisos push.
+- `src/lib/citas.ts` — horas y zonas horarias (sin librerías, con `Intl`). `src/lib/push.ts` envía los avisos; `public/sw.js` los muestra en el dispositivo.
 - `src/lib/facturas/` — plantilla PDF (`factura-pdf.tsx`), tipos, validación y valor en letras.
 - `src/lib/importacion/mapeo.ts` — traducción del Excel (color + letra de cada casilla → asistencia y pago).
 - `supabase/migrations/` — esquema, seguridad por filas (RLS) y funciones `registrar_sesion` / `registrar_paquete`.

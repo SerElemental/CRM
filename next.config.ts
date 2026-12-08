@@ -18,6 +18,19 @@ const nextConfig: NextConfig = {
   // Los adjuntos de la historia (hasta 4 MB) viajan en una Server Action.
   experimental: { serverActions: { bodySizeLimit: "5mb" } },
   serverExternalPackages: ["@react-pdf/renderer"],
+  // El service worker de las notificaciones: siempre la versión más reciente.
+  async headers() {
+    return [
+      {
+        source: "/sw.js",
+        headers: [
+          { key: "Content-Type", value: "application/javascript; charset=utf-8" },
+          { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },
+          { key: "Content-Security-Policy", value: "default-src 'self'; script-src 'self'" },
+        ],
+      },
+    ];
+  },
   // Todo el CRM vive detrás de la sesión (cookies en cada pantalla), así que no
   // se usa el modelo de componentes en caché: cada página se renderiza por petición.
   turbopack: {
